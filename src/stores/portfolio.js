@@ -100,6 +100,7 @@ export const usePortfolioStore = defineStore("portfolio", {
     issuedShare: null,
     familyConfig: null,
     income: null,
+    incomeLoading: false,
     dataScope: "",
   }),
   actions: {
@@ -263,6 +264,7 @@ export const usePortfolioStore = defineStore("portfolio", {
       if (!sessionToken && !shareToken) {
         return null;
       }
+      this.incomeLoading = true;
       try {
         const response = await fetch(buildActionUrl("income", { sessionToken, shareToken }));
         if (!response.ok) {
@@ -276,6 +278,8 @@ export const usePortfolioStore = defineStore("portfolio", {
         return this.income;
       } catch {
         return null;
+      } finally {
+        this.incomeLoading = false;
       }
     },
 
