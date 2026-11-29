@@ -20,16 +20,22 @@ export function normalizeIncomeRows(payload) {
       if (!Number.isInteger(year) || year <= 0) {
         return null;
       }
+      const payment = toAmount(row?.payment);
+      const withholdingTax = toAmount(row?.withholding_tax);
+      const socialInsurance = toAmount(row?.social_insurance);
       return {
         year,
         yearLabel: String(row?.year_label ?? ""),
-        payment: toAmount(row?.payment),
+        payment,
         afterDeduction: toAmount(row?.after_deduction),
         deductionsTotal: toAmount(row?.deductions_total),
-        withholdingTax: toAmount(row?.withholding_tax),
-        socialInsurance: toAmount(row?.social_insurance),
+        withholdingTax,
+        socialInsurance,
         lifeInsuranceDeduction: toAmount(row?.life_insurance_deduction),
         housingLoanDeduction: toAmount(row?.housing_loan_deduction),
+        // 手取り: 源泉徴収票ベースの近似（支払金額 − 社会保険料等
+        // − 源泉徴収税額）。住民税は票に含まれないため差し引かない。
+        net: payment - socialInsurance - withholdingTax,
         payer: String(row?.payer ?? ""),
         note: String(row?.note ?? ""),
       };
