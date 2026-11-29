@@ -1,10 +1,12 @@
 import { defineStore } from "pinia";
 import { normalizePortfolio } from "@/domain/normalize";
+import { normalizeIncomeRows } from "@/domain/income";
 import { parseShareToken } from "@/domain/share";
 import { setFamilyConfig } from "@/domain/familyConfig";
 import { isStagingBuild } from "@/staging-banner.js";
 import sampleApi from "@/mocks/sampleApi.json";
 import sampleFamilyConfig from "@/mocks/sampleFamilyConfig.json";
+import sampleIncome from "@/mocks/sampleIncome.json";
 
 const API_URL =
   import.meta.env.VITE_GAS_ENDPOINT ??
@@ -97,6 +99,7 @@ export const usePortfolioStore = defineStore("portfolio", {
     hasSession: false,
     issuedShare: null,
     familyConfig: null,
+    income: null,
     dataScope: "",
   }),
   actions: {
@@ -210,6 +213,7 @@ export const usePortfolioStore = defineStore("portfolio", {
         this.source = "mock";
         setFamilyConfig(sampleFamilyConfig);
         this.familyConfig = sampleFamilyConfig;
+        this.income = normalizeIncomeRows(sampleIncome);
       } finally {
         this.loading = false;
       }
@@ -244,6 +248,34 @@ export const usePortfolioStore = defineStore("portfolio", {
       setFamilyConfig(json);
       this.familyConfig = json;
       return json;
+    },
+
+    // Fetch the yearly income history (withholding slips). Only an
+    // owner session may ask: the figures are never requested in
+    // share mode, and any failure simply leaves the section hidden
+    // instead of breaking the screen that asked.
+    async fetchIncome() {
+      if (this.income) {
+        return this.income;
+      }
+      const sessionToken = getSessionToken();
+      if (!sessionToken) {
+        return null;
+      }
+      try {
+        const response = await fetch(buildActionUrl("income", { sessionToken }));
+        if (!response.ok) {
+          return null;
+        }
+        const json = await response.json();
+        if (json?.status === 401 || json?.status === 403 || !Array.isArray(json?.income)) {
+          return null;
+        }
+        this.income = normalizeIncomeRows(json);
+        return this.income;
+      } catch {
+        return null;
+      }
     },
 
     // Exchange a fresh Google ID token for a 30-day owner session and
