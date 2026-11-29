@@ -22,6 +22,8 @@ describe("normalizeIncomeRows", () => {
         lifeInsuranceDeduction: 0,
         housingLoanDeduction: 0,
         net: 100,
+        cashOut: null,
+        cashOutMonths: 0,
         payer: "",
         note: "",
       },
@@ -59,9 +61,29 @@ describe("normalizeIncomeRows", () => {
       lifeInsuranceDeduction: 0,
       housingLoanDeduction: 0,
       net: 12661788,
+      cashOut: null,
+      cashOutMonths: 0,
       payer: "サンプル株式会社",
       note: "メモ",
     });
+  });
+
+  it("joins yearly cash-out totals onto the slip rows by year", () => {
+    const rows = normalizeIncomeRows({
+      income: [
+        { year: 2024, payment: 100 },
+        { year: 2025, payment: 200 },
+      ],
+      cash_out: [
+        { year: 2025, amount: 4567890, months: 12 },
+        { year: 2026, amount: 1000, months: 11 },
+        { year: "bad", amount: 5, months: 1 },
+      ],
+    });
+    expect(rows[0].cashOut).toBeNull();
+    expect(rows[0].cashOutMonths).toBe(0);
+    expect(rows[1].cashOut).toBe(4567890);
+    expect(rows[1].cashOutMonths).toBe(12);
   });
 
   it("derives net as payment minus social insurance and withholding tax", () => {

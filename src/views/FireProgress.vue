@@ -281,7 +281,7 @@ const monthLabel = (monthKey) => {
         <table>
           <thead>
             <tr>
-              <th>年</th><th>支払金額</th><th>手取り</th><th>給与所得控除後</th>
+              <th>年</th><th>支払金額</th><th>手取り</th><th>支出</th><th>給与所得控除後</th>
               <th>所得控除合計</th><th>源泉徴収税額</th><th>社会保険料等</th>
             </tr>
           </thead>
@@ -290,6 +290,7 @@ const monthLabel = (monthKey) => {
               <td>{{ row.yearLabel }}（{{ row.year }}）</td>
               <td class="amount-value">{{ formatYen(row.payment) }}</td>
               <td class="amount-value">{{ formatYen(row.net) }}</td>
+              <td class="amount-value">{{ row.cashOut == null ? "—" : formatYen(row.cashOut) }}</td>
               <td class="amount-value">{{ formatYen(row.afterDeduction) }}</td>
               <td class="amount-value">{{ formatYen(row.deductionsTotal) }}</td>
               <td class="amount-value">{{ formatYen(row.withholdingTax) }}</td>
@@ -300,9 +301,17 @@ const monthLabel = (monthKey) => {
         <p v-for="row in incomeRows.filter((r) => r.note)" :key="`note-${row.year}`" class="meta">
           {{ row.year }}年: {{ row.note }}
         </p>
+        <p
+          v-for="row in incomeRows.filter((r) => r.cashOut != null && r.cashOutMonths < 12)"
+          :key="`cash-${row.year}`"
+          class="meta"
+        >
+          {{ row.year }}年の支出は{{ row.cashOutMonths }}か月分です。
+        </p>
         <p class="meta">
           正本はデータフォルダのスプレッドシート「income」です。金額は源泉徴収票の印刷値です。
           手取りは支払金額から社会保険料等と源泉徴収税額を差し引いた近似値で、住民税は含まれていません。
+          支出は Money Forward の明細から年次集計した実支出で、振替（投資を含む）と二重計上になる流れを除き、特別な支出を含みます。明細のある年のみ表示します。
         </p>
       </section>
     </template>
