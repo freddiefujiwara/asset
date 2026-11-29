@@ -250,20 +250,21 @@ export const usePortfolioStore = defineStore("portfolio", {
       return json;
     },
 
-    // Fetch the yearly income history (withholding slips). Only an
-    // owner session may ask: the figures are never requested in
-    // share mode, and any failure simply leaves the section hidden
+    // Fetch the yearly income history (withholding slips) with the
+    // same credentials as the portfolio data (owner session or
+    // share token). Any failure simply leaves the section hidden
     // instead of breaking the screen that asked.
     async fetchIncome() {
       if (this.income) {
         return this.income;
       }
       const sessionToken = getSessionToken();
-      if (!sessionToken) {
+      const shareToken = getShareToken();
+      if (!sessionToken && !shareToken) {
         return null;
       }
       try {
-        const response = await fetch(buildActionUrl("income", { sessionToken }));
+        const response = await fetch(buildActionUrl("income", { sessionToken, shareToken }));
         if (!response.ok) {
           return null;
         }
