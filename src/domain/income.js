@@ -14,6 +14,22 @@ export function normalizeIncomeRows(payload) {
   if (!Array.isArray(rows)) {
     return [];
   }
+  // Yearly cash-out totals (Money Forward entries, aggregated by
+  // the backend) ride in the same payload and are joined onto the
+  // slip rows by year. Years without entries keep cashOut null.
+  const cashOutByYear = new Map();
+  const cashOutRows = Array.isArray(payload) ? null : payload?.cash_out;
+  if (Array.isArray(cashOutRows)) {
+    cashOutRows.forEach((entry) => {
+      const year = Number(entry?.year);
+      if (Number.isInteger(year) && year > 0) {
+        cashOutByYear.set(year, {
+          amount: toAmount(entry?.amount),
+          months: toAmount(entry?.months),
+        });
+      }
+    });
+  }
   return rows
     .map((row) => {
       const year = Number(row?.year);
@@ -23,6 +39,7 @@ export function normalizeIncomeRows(payload) {
       const payment = toAmount(row?.payment);
       const withholdingTax = toAmount(row?.withholding_tax);
       const socialInsurance = toAmount(row?.social_insurance);
+      const cashOut = cashOutByYear.get(year);
       return {
         year,
         yearLabel: String(row?.year_label ?? ""),
@@ -36,6 +53,8 @@ export function normalizeIncomeRows(payload) {
         // 手取り: 源泉徴収票ベースの近似（支払金額 − 社会保険料等
         // − 源泉徴収税額）。住民税は票に含まれないため差し引かない。
         net: payment - socialInsurance - withholdingTax,
+        cashOut: cashOut ? cashOut.amount : null,
+        cashOutMonths: cashOut ? cashOut.months : 0,
         payer: String(row?.payer ?? ""),
         note: String(row?.note ?? ""),
       };

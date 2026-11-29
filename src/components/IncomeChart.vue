@@ -3,8 +3,8 @@ import { computed } from "vue";
 
 /**
  * 源泉徴収票の年次推移を見る部品。
- * 支払金額を棒、手取り・源泉徴収税額・社会保険料等の金額を
- * 折れ線で描く。
+ * 支払金額を棒、手取り・源泉徴収税額・社会保険料等の金額と
+ * 年次キャッシュアウト（Money Forward 明細の集計）を折れ線で描く。
  * rows は domain/income.js で正規化済みの年昇順データ。
  */
 const props = defineProps({
@@ -48,6 +48,15 @@ const netLine = computed(() => linePoints("net"));
 const taxLine = computed(() => linePoints("withholdingTax"));
 const socialLine = computed(() => linePoints("socialInsurance"));
 
+// キャッシュアウトは明細のある年だけに点があり、それ以外は null。
+// 線は点のある年同士を結ぶ（明細のない年は先頭側に固まる前提）。
+const cashOutLine = computed(() =>
+  props.rows
+    .map((row, index) => (row.cashOut == null ? null : `${centerX(index)},${y(row.cashOut)}`))
+    .filter((point) => point !== null)
+    .join(" "),
+);
+
 const formatManYen = (value) => `${Math.round(value / 10000).toLocaleString("ja-JP")}万円`;
 
 const yTicks = computed(() => {
@@ -67,7 +76,7 @@ const yTicks = computed(() => {
       :viewBox="`0 0 ${WIDTH} ${HEIGHT}`"
       style="width: 100%; height: auto"
       role="img"
-      aria-label="年収（支払金額）と手取り・源泉徴収税額・社会保険料の推移グラフ"
+      aria-label="年収（支払金額）と手取り・源泉徴収税額・社会保険料・支出の推移グラフ"
     >
       <g v-for="tick in yTicks" :key="`y-${tick.value}`">
         <line
@@ -103,6 +112,13 @@ const yTicks = computed(() => {
       <polyline :points="netLine" fill="none" stroke="#8b5cf6" stroke-width="2" />
       <polyline :points="taxLine" fill="none" stroke="#ef4444" stroke-width="2" />
       <polyline :points="socialLine" fill="none" stroke="#10b981" stroke-width="2" />
+      <polyline
+        v-if="cashOutLine"
+        :points="cashOutLine"
+        fill="none"
+        stroke="#f59e0b"
+        stroke-width="2"
+      />
 
       <text
         v-for="(row, index) in rows"
@@ -130,6 +146,9 @@ const yTicks = computed(() => {
       </div>
       <div class="legend-item">
         <span class="line" style="border-bottom: 3px solid #10b981"></span>社会保険料等の金額
+      </div>
+      <div class="legend-item">
+        <span class="line" style="border-bottom: 3px solid #f59e0b"></span>支出（キャッシュアウト）
       </div>
     </div>
   </div>
