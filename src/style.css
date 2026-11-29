@@ -488,7 +488,9 @@ td {
 }
 
 :root[data-private="on"] .cash-flow-y-axis-label,
-:root[data-private="on"] .fire-y-axis-label {
+:root[data-private="on"] .fire-y-axis-label,
+:root[data-private="on"] .income-y-axis-label,
+:root[data-private="on"] .goal-y-axis-label {
   display: none;
 }
 

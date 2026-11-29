@@ -94,6 +94,7 @@ const yTicks = computed(() => {
           alignment-baseline="middle"
           font-size="10"
           fill="var(--muted)"
+          class="income-y-axis-label"
         >
           {{ tick.label }}
         </text>
