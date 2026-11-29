@@ -805,6 +805,26 @@ describe("portfolio store owner session lifecycle", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("fetchIncome returns normalized rows for a share token", async () => {
+    globalThis.sessionStorage.setItem("asset-share-token", "share-xyz");
+    try {
+      const fetchMock = vi.fn().mockResolvedValue(
+        successResponse({ income: [{ year: 2025, payment: 100 }] }),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+
+      const store = usePortfolioStore();
+      const rows = await store.fetchIncome();
+
+      expect(fetchMock.mock.calls[0][0]).toContain("action=income");
+      expect(fetchMock.mock.calls[0][0]).toContain("share_token=share-xyz");
+      expect(rows.map((row) => row.year)).toEqual([2025]);
+      expect(store.income).toEqual(rows);
+    } finally {
+      globalThis.sessionStorage.removeItem("asset-share-token");
+    }
+  });
+
   it("fetchIncome does nothing without an owner session", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
