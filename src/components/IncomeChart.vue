@@ -1,0 +1,159 @@
+<script setup>
+import { computed } from "vue";
+
+/**
+ * 源泉徴収票の年次推移を見る部品。
+ * 支払金額を棒、源泉徴収税額と社会保険料等の金額を折れ線で描く。
+ * rows は domain/income.js で正規化済みの年昇順データ。
+ */
+const props = defineProps({
+  rows: { type: Array, default: () => [] },
+});
+
+const WIDTH = 720;
+const HEIGHT = 320;
+const PADDING = { top: 16, right: 16, bottom: 28, left: 64 };
+const INNER_WIDTH = WIDTH - PADDING.left - PADDING.right;
+const INNER_HEIGHT = HEIGHT - PADDING.top - PADDING.bottom;
+
+const hasData = computed(() => props.rows.length > 0);
+
+// 縦軸は500万円単位で切り上げて、目盛りがきりのよい金額になるようにする。
+const yMax = computed(() => {
+  const maxPayment = Math.max(...props.rows.map((row) => row.payment), 0);
+  return Math.max(5000000, Math.ceil(maxPayment / 5000000) * 5000000);
+});
+
+const y = (value) => PADDING.top + (1 - value / yMax.value) * INNER_HEIGHT;
+
+const slotWidth = computed(() => INNER_WIDTH / Math.max(1, props.rows.length));
+const barWidth = computed(() => Math.min(26, slotWidth.value * 0.55));
+const centerX = (index) => PADDING.left + slotWidth.value * (index + 0.5);
+
+const bars = computed(() =>
+  props.rows.map((row, index) => ({
+    year: row.year,
+    x: centerX(index) - barWidth.value / 2,
+    y: y(row.payment),
+    width: barWidth.value,
+    height: y(0) - y(row.payment),
+  })),
+);
+
+const linePoints = (field) =>
+  props.rows.map((row, index) => `${centerX(index)},${y(row[field])}`).join(" ");
+
+const taxLine = computed(() => linePoints("withholdingTax"));
+const socialLine = computed(() => linePoints("socialInsurance"));
+
+const formatManYen = (value) => `${Math.round(value / 10000).toLocaleString("ja-JP")}万円`;
+
+const yTicks = computed(() => {
+  const ticks = [];
+  for (let i = 0; i <= 4; i++) {
+    const value = (yMax.value * i) / 4;
+    ticks.push({ value, label: formatManYen(value), y: y(value) });
+  }
+  return ticks;
+});
+</script>
+
+<template>
+  <div class="income-chart">
+    <svg
+      v-if="hasData"
+      :viewBox="`0 0 ${WIDTH} ${HEIGHT}`"
+      style="width: 100%; height: auto"
+      role="img"
+      aria-label="年収（支払金額）と源泉徴収税額・社会保険料の推移グラフ"
+    >
+      <g v-for="tick in yTicks" :key="`y-${tick.value}`">
+        <line
+          :x1="PADDING.left"
+          :x2="WIDTH - PADDING.right"
+          :y1="tick.y"
+          :y2="tick.y"
+          stroke="var(--border)"
+          stroke-width="0.5"
+        />
+        <text
+          :x="PADDING.left - 8"
+          :y="tick.y"
+          text-anchor="end"
+          alignment-baseline="middle"
+          font-size="10"
+          fill="var(--muted)"
+        >
+          {{ tick.label }}
+        </text>
+      </g>
+
+      <rect
+        v-for="bar in bars"
+        :key="`bar-${bar.year}`"
+        :x="bar.x"
+        :y="bar.y"
+        :width="bar.width"
+        :height="bar.height"
+        fill="#3b82f6"
+        opacity="0.85"
+      />
+      <polyline :points="taxLine" fill="none" stroke="#ef4444" stroke-width="2" />
+      <polyline :points="socialLine" fill="none" stroke="#10b981" stroke-width="2" />
+
+      <text
+        v-for="(row, index) in rows"
+        :key="`x-${row.year}`"
+        :x="centerX(index)"
+        :y="HEIGHT - 8"
+        text-anchor="middle"
+        font-size="10"
+        fill="var(--muted)"
+      >
+        {{ row.year }}
+      </text>
+    </svg>
+    <p v-else class="meta">グラフのデータがまだありません。</p>
+
+    <div class="legend">
+      <div class="legend-item">
+        <span class="swatch" style="background: #3b82f6"></span>支払金額
+      </div>
+      <div class="legend-item">
+        <span class="line" style="border-bottom: 3px solid #ef4444"></span>源泉徴収税額
+      </div>
+      <div class="legend-item">
+        <span class="line" style="border-bottom: 3px solid #10b981"></span>社会保険料等の金額
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend-item .line {
+  display: inline-block;
+  width: 22px;
+  height: 0;
+}
+
+.legend-item .swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+}
+</style>

@@ -2,6 +2,7 @@
 import { RouterLink } from "vue-router";
 import { formatYen } from "@/domain/format";
 import GoalProgressChart from "@/components/GoalProgressChart.vue";
+import IncomeChart from "@/components/IncomeChart.vue";
 import { useFireProgressViewModel } from "@/features/progress/useFireProgressViewModel";
 
 const {
@@ -25,6 +26,7 @@ const {
   totalGoalDeltaLabel,
   netGoalDeltaLabel,
   milestones,
+  incomeRows,
   universityFundYen,
 } = useFireProgressViewModel();
 
@@ -277,6 +279,35 @@ const monthLabel = (monthKey) => {
             <strong>{{ milestone.dateLabel }}</strong>（{{ milestone.ageLabel }}）: {{ milestone.label }}
           </li>
         </ul>
+      </section>
+
+      <section v-if="incomeRows.length" class="table-wrap">
+        <h2 class="section-title">収入の推移（源泉徴収票）</h2>
+        <IncomeChart :rows="incomeRows" />
+        <table>
+          <thead>
+            <tr>
+              <th>年</th><th>支払金額</th><th>給与所得控除後</th>
+              <th>所得控除合計</th><th>源泉徴収税額</th><th>社会保険料等</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in incomeRows" :key="row.year">
+              <td>{{ row.yearLabel }}（{{ row.year }}）</td>
+              <td class="amount-value">{{ formatYen(row.payment) }}</td>
+              <td class="amount-value">{{ formatYen(row.afterDeduction) }}</td>
+              <td class="amount-value">{{ formatYen(row.deductionsTotal) }}</td>
+              <td class="amount-value">{{ formatYen(row.withholdingTax) }}</td>
+              <td class="amount-value">{{ formatYen(row.socialInsurance) }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p v-for="row in incomeRows.filter((r) => r.note)" :key="`note-${row.year}`" class="meta">
+          {{ row.year }}年: {{ row.note }}
+        </p>
+        <p class="meta">
+          正本はデータフォルダのスプレッドシート「income」です。金額は源泉徴収票の印刷値です。
+        </p>
       </section>
     </template>
   </section>
