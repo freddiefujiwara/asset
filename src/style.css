@@ -255,7 +255,11 @@ td {
     padding: 6px;
   }
 
-  .table-wrap {
+  /* Only wrappers around a stack-table may show their content
+     without scrolling: stacked rows are full-width blocks. Plain
+     tables keep the base overflow-x: auto so their nowrap cells
+     scroll inside the card instead of widening the whole page. */
+  .table-wrap:has(.stack-table) {
     overflow-x: visible;
   }
 
