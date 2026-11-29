@@ -33,6 +33,7 @@ export function useFireProgressViewModel() {
   // 収入の推移（源泉徴収票）は共有モードでも取得する
   // （GAS側は共有トークンでも action=income を返す）。
   const incomeRows = computed(() => portfolioStore.income ?? []);
+  const incomeLoading = computed(() => portfolioStore.incomeLoading);
   onMounted(() => {
     portfolioStore.fetchIncome();
   });
@@ -259,6 +260,7 @@ export function useFireProgressViewModel() {
     netGoalDeltaLabel,
     milestones,
     incomeRows,
+    incomeLoading,
     universityFundYen: getUniversityFundYen(),
   };
 }
