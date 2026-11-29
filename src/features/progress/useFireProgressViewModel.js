@@ -1,4 +1,4 @@
-import { computed } from "vue";
+import { computed, onMounted } from "vue";
 import { usePortfolioData } from "@/composables/usePortfolioData";
 import { usePortfolioStore } from "@/stores/portfolio";
 import { useFireBaseParams } from "@/features/fireSimulator/useFireBaseParams";
@@ -31,6 +31,14 @@ export function useFireProgressViewModel() {
   const { baseParams, currentAge } = useFireBaseParams();
 
   const shareMode = computed(() => portfolioStore.shareMode);
+
+  // 収入の推移（源泉徴収票）は共有モードでは取得自体をしない。
+  const incomeRows = computed(() => portfolioStore.income ?? []);
+  onMounted(() => {
+    if (!portfolioStore.shareMode) {
+      portfolioStore.fetchIncome();
+    }
+  });
 
   const progress = computed(() =>
     data.value
@@ -254,6 +262,7 @@ export function useFireProgressViewModel() {
     totalGoalDeltaLabel,
     netGoalDeltaLabel,
     milestones,
+    incomeRows,
     universityFundYen: getUniversityFundYen(),
   };
 }

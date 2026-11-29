@@ -1,0 +1,79 @@
+import { describe, expect, it } from "vitest";
+import { normalizeIncomeRows } from "./income";
+
+describe("normalizeIncomeRows", () => {
+  it("returns [] for payloads without an income array", () => {
+    expect(normalizeIncomeRows(null)).toEqual([]);
+    expect(normalizeIncomeRows(undefined)).toEqual([]);
+    expect(normalizeIncomeRows({})).toEqual([]);
+    expect(normalizeIncomeRows({ income: "nope" })).toEqual([]);
+  });
+
+  it("accepts a bare array payload", () => {
+    expect(normalizeIncomeRows([{ year: 2020, payment: 100 }])).toEqual([
+      {
+        year: 2020,
+        yearLabel: "",
+        payment: 100,
+        afterDeduction: 0,
+        deductionsTotal: 0,
+        withholdingTax: 0,
+        socialInsurance: 0,
+        lifeInsuranceDeduction: 0,
+        housingLoanDeduction: 0,
+        payer: "",
+        note: "",
+      },
+    ]);
+  });
+
+  it("maps snake_case fields, coerces amounts and sorts by year", () => {
+    const rows = normalizeIncomeRows({
+      income: [
+        {
+          year: "2025",
+          year_label: "令和7年",
+          payment: "15000000",
+          after_deduction: 13000000,
+          deductions_total: 2000000,
+          withholding_tax: 2500000,
+          social_insurance: 2000000,
+          life_insurance_deduction: 0,
+          housing_loan_deduction: 0,
+          payer: "サンプル株式会社",
+          note: "メモ",
+        },
+        { year: 2010, payment: 6582285 },
+      ],
+    });
+    expect(rows.map((row) => row.year)).toEqual([2010, 2025]);
+    expect(rows[1]).toEqual({
+      year: 2025,
+      yearLabel: "令和7年",
+      payment: 15000000,
+      afterDeduction: 13000000,
+      deductionsTotal: 2000000,
+      withholdingTax: 2500000,
+      socialInsurance: 2000000,
+      lifeInsuranceDeduction: 0,
+      housingLoanDeduction: 0,
+      payer: "サンプル株式会社",
+      note: "メモ",
+    });
+  });
+
+  it("drops rows without a valid year and tolerates null rows", () => {
+    const rows = normalizeIncomeRows({
+      income: [null, { year: 0 }, { year: -1 }, { year: 2020.5 }, { year: "abc" }, { year: 2021 }],
+    });
+    expect(rows.map((row) => row.year)).toEqual([2021]);
+  });
+
+  it("turns non-numeric amounts into 0", () => {
+    const [row] = normalizeIncomeRows({
+      income: [{ year: 2022, payment: "abc", withholding_tax: null }],
+    });
+    expect(row.payment).toBe(0);
+    expect(row.withholdingTax).toBe(0);
+  });
+});

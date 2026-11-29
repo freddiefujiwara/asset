@@ -785,6 +785,72 @@ describe("portfolio store owner session lifecycle", () => {
     expect(store.shareMode).toBe(false);
   });
 
+  it("fetchIncome returns normalized rows for an owner session", async () => {
+    globalThis.localStorage.getItem.mockReturnValue("token-123");
+    const fetchMock = vi.fn().mockResolvedValue(
+      successResponse({ income: [{ year: 2025, payment: "100" }, { year: 2024, payment: 90 }] }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const store = usePortfolioStore();
+    const rows = await store.fetchIncome();
+
+    expect(fetchMock.mock.calls[0][0]).toContain("action=income");
+    expect(fetchMock.mock.calls[0][0]).toContain("session_token=token-123");
+    expect(rows.map((row) => row.year)).toEqual([2024, 2025]);
+    expect(store.income).toEqual(rows);
+
+    // A second call is served from the store without refetching.
+    await store.fetchIncome();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("fetchIncome does nothing without an owner session", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const store = usePortfolioStore();
+    await expect(store.fetchIncome()).resolves.toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(store.income).toBeNull();
+  });
+
+  it("fetchIncome swallows HTTP errors and leaves income unset", async () => {
+    globalThis.localStorage.getItem.mockReturnValue("token-123");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({ ok: false, status: 500, json: async () => ({}) }),
+    );
+
+    const store = usePortfolioStore();
+    await expect(store.fetchIncome()).resolves.toBeNull();
+    expect(store.income).toBeNull();
+  });
+
+  it("fetchIncome swallows auth failures and malformed payloads", async () => {
+    globalThis.localStorage.getItem.mockReturnValue("token-123");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(successResponse({ status: 401, error: "unauthorized" })),
+    );
+
+    const store = usePortfolioStore();
+    await expect(store.fetchIncome()).resolves.toBeNull();
+
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(successResponse({ income: "nope" })));
+    await expect(store.fetchIncome()).resolves.toBeNull();
+    expect(store.income).toBeNull();
+  });
+
+  it("fetchIncome swallows network errors", async () => {
+    globalThis.localStorage.getItem.mockReturnValue("token-123");
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+
+    const store = usePortfolioStore();
+    await expect(store.fetchIncome()).resolves.toBeNull();
+    expect(store.income).toBeNull();
+  });
+
   it("fetches without any token parameters when location is unavailable", async () => {
     const fetchMock = vi.fn().mockResolvedValue(successResponse({ breakdown: [] }));
     vi.stubGlobal("fetch", fetchMock);
