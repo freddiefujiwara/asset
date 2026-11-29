@@ -30,14 +30,11 @@ export function useFireProgressViewModel() {
   // 前提パラメータの組み立てはホーム画面と共通（useFireBaseParams）。
   const { baseParams, currentAge } = useFireBaseParams();
 
-  const shareMode = computed(() => portfolioStore.shareMode);
-
-  // 収入の推移（源泉徴収票）は共有モードでは取得自体をしない。
+  // 収入の推移（源泉徴収票）は共有モードでも取得する
+  // （GAS側は共有トークンでも action=income を返す）。
   const incomeRows = computed(() => portfolioStore.income ?? []);
   onMounted(() => {
-    if (!portfolioStore.shareMode) {
-      portfolioStore.fetchIncome();
-    }
+    portfolioStore.fetchIncome();
   });
 
   const progress = computed(() =>
@@ -240,7 +237,6 @@ export function useFireProgressViewModel() {
   return {
     loading,
     error,
-    shareMode,
     progress,
     sideProgress,
     fullProgress,

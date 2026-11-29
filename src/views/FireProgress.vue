@@ -8,7 +8,6 @@ import { useFireProgressViewModel } from "@/features/progress/useFireProgressVie
 const {
   loading,
   error,
-  shareMode,
   progress,
   sideProgress,
   fullProgress,
@@ -42,12 +41,7 @@ const monthLabel = (monthKey) => {
     <p v-if="loading">読み込み中…</p>
     <p v-if="error" class="error">{{ error }}</p>
 
-    <section v-if="shareMode" class="table-wrap">
-      <h2 class="section-title">FIRE進捗</h2>
-      <p class="meta">一時リンク（共有モード）ではFIRE進捗は表示されません。</p>
-    </section>
-
-    <template v-else-if="progress && sideProgress">
+    <template v-if="progress && sideProgress">
       <section class="table-wrap">
         <h2 class="section-title">
           <template v-if="bothReached">FIRE進捗</template>
@@ -287,7 +281,7 @@ const monthLabel = (monthKey) => {
         <table>
           <thead>
             <tr>
-              <th>年</th><th>支払金額</th><th>給与所得控除後</th>
+              <th>年</th><th>支払金額</th><th>手取り</th><th>給与所得控除後</th>
               <th>所得控除合計</th><th>源泉徴収税額</th><th>社会保険料等</th>
             </tr>
           </thead>
@@ -295,6 +289,7 @@ const monthLabel = (monthKey) => {
             <tr v-for="row in incomeRows" :key="row.year">
               <td>{{ row.yearLabel }}（{{ row.year }}）</td>
               <td class="amount-value">{{ formatYen(row.payment) }}</td>
+              <td class="amount-value">{{ formatYen(row.net) }}</td>
               <td class="amount-value">{{ formatYen(row.afterDeduction) }}</td>
               <td class="amount-value">{{ formatYen(row.deductionsTotal) }}</td>
               <td class="amount-value">{{ formatYen(row.withholdingTax) }}</td>
@@ -307,6 +302,7 @@ const monthLabel = (monthKey) => {
         </p>
         <p class="meta">
           正本はデータフォルダのスプレッドシート「income」です。金額は源泉徴収票の印刷値です。
+          手取りは支払金額から社会保険料等と源泉徴収税額を差し引いた近似値で、住民税は含まれていません。
         </p>
       </section>
     </template>

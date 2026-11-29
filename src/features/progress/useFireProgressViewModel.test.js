@@ -192,12 +192,6 @@ describe("useFireProgressViewModel", () => {
     expect(vm.secondaryProgress.value).toBeNull();
   });
 
-  it("reflects share mode from the portfolio store", () => {
-    const portfolioStore = usePortfolioStore();
-    portfolioStore.shareMode = true;
-    const vm = useFireProgressViewModel();
-    expect(vm.shareMode.value).toBe(true);
-  });
 });
 
 describe("useFireProgressViewModel asset goals", () => {
