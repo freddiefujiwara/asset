@@ -21,6 +21,7 @@ describe("normalizeIncomeRows", () => {
         socialInsurance: 0,
         lifeInsuranceDeduction: 0,
         housingLoanDeduction: 0,
+        net: 100,
         payer: "",
         note: "",
       },
@@ -57,9 +58,17 @@ describe("normalizeIncomeRows", () => {
       socialInsurance: 2000000,
       lifeInsuranceDeduction: 0,
       housingLoanDeduction: 0,
+      net: 12661788,
       payer: "サンプル株式会社",
       note: "メモ",
     });
+  });
+
+  it("derives net as payment minus social insurance and withholding tax", () => {
+    const [row] = normalizeIncomeRows({
+      income: [{ year: 2010, payment: 6582285, social_insurance: 817839, withholding_tax: 8200 }],
+    });
+    expect(row.net).toBe(5756246);
   });
 
   it("drops rows without a valid year and tolerates null rows", () => {

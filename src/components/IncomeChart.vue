@@ -3,7 +3,8 @@ import { computed } from "vue";
 
 /**
  * 源泉徴収票の年次推移を見る部品。
- * 支払金額を棒、源泉徴収税額と社会保険料等の金額を折れ線で描く。
+ * 支払金額を棒、手取り・源泉徴収税額・社会保険料等の金額を
+ * 折れ線で描く。
  * rows は domain/income.js で正規化済みの年昇順データ。
  */
 const props = defineProps({
@@ -43,6 +44,7 @@ const bars = computed(() =>
 const linePoints = (field) =>
   props.rows.map((row, index) => `${centerX(index)},${y(row[field])}`).join(" ");
 
+const netLine = computed(() => linePoints("net"));
 const taxLine = computed(() => linePoints("withholdingTax"));
 const socialLine = computed(() => linePoints("socialInsurance"));
 
@@ -65,7 +67,7 @@ const yTicks = computed(() => {
       :viewBox="`0 0 ${WIDTH} ${HEIGHT}`"
       style="width: 100%; height: auto"
       role="img"
-      aria-label="年収（支払金額）と源泉徴収税額・社会保険料の推移グラフ"
+      aria-label="年収（支払金額）と手取り・源泉徴収税額・社会保険料の推移グラフ"
     >
       <g v-for="tick in yTicks" :key="`y-${tick.value}`">
         <line
@@ -98,6 +100,7 @@ const yTicks = computed(() => {
         fill="#3b82f6"
         opacity="0.85"
       />
+      <polyline :points="netLine" fill="none" stroke="#8b5cf6" stroke-width="2" />
       <polyline :points="taxLine" fill="none" stroke="#ef4444" stroke-width="2" />
       <polyline :points="socialLine" fill="none" stroke="#10b981" stroke-width="2" />
 
@@ -118,6 +121,9 @@ const yTicks = computed(() => {
     <div class="legend">
       <div class="legend-item">
         <span class="swatch" style="background: #3b82f6"></span>支払金額
+      </div>
+      <div class="legend-item">
+        <span class="line" style="border-bottom: 3px solid #8b5cf6"></span>手取り
       </div>
       <div class="legend-item">
         <span class="line" style="border-bottom: 3px solid #ef4444"></span>源泉徴収税額
