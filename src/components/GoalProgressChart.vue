@@ -118,6 +118,7 @@ const hasData = computed(() => allPoints.value.length > 0);
           alignment-baseline="middle"
           font-size="10"
           fill="var(--muted)"
+          class="goal-y-axis-label"
         >
           {{ tick.label }}
         </text>
