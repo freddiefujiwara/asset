@@ -58,6 +58,8 @@ const {
   copyConditionsAndAlgorithm,
   copyAnnualTable,
   mortgageOptions,
+  sideFireTrajectories,
+  SideFireTrajectoryChart,
 } = useFireSimulatorViewModel();
 </script>
 
@@ -408,6 +410,33 @@ const {
         />
       </div>
       <FireSimulationTable :data="annualSimulationData" />
+    </div>
+
+    <div v-if="sideFireTrajectories.length" class="side-fire-section">
+      <h3 class="section-title">サイドFIRE（今すぐ切り替えた場合の資産推移）</h3>
+      <p class="meta">
+        今すぐ週3勤務に切り替え、手取り年収が続く前提で100歳まで試算した資産推移です。
+        前提（生活費・利回り・インフレ等）は上のシミュレーション引数と同じで、
+        開始資産はFIRE対象資産（総資産から大学資金を除いた額）です。
+        継続収入は、エンジンの都合で「FIRE後の追加支出」から差し引く形で計算しています。
+      </p>
+      <SideFireTrajectoryChart :trajectories="sideFireTrajectories" />
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>手取り年収</th><th>100歳まで持つか</th><th>100歳時点の資産</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="trajectory in sideFireTrajectories" :key="trajectory.annualIncomeYen">
+              <td>{{ Math.round(trajectory.annualIncomeYen / 10000) }}万円</td>
+              <td>{{ trajectory.depletedAge == null ? "持つ" : `${trajectory.depletedAge}歳で尽きる` }}</td>
+              <td class="amount-value">{{ formatYen(trajectory.finalAssetsYen) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
 
   </section>
