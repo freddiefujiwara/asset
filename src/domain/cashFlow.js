@@ -1,4 +1,4 @@
-export { getExpenseType, isSpecialExpense } from "./cashFlow/classifiers";
+export { getExpenseType, isSpecialExpense, isCashOutEntry } from "./cashFlow/classifiers";
 export { buildCashFlowReview, summarizeReviewConclusion, REVIEW_CATEGORY_LIMIT } from "./cashFlow/review";
 export { filterCashFlow, sortCashFlow } from "./cashFlow/filters";
 export {

@@ -269,8 +269,8 @@ describe("cashFlow domain", () => {
         {
           month: "2026-01",
           income: 10000,
-          expense: 6000,
-          net: 4000,
+          expense: 3000,
+          net: 7000,
           fixed: 1000,
           variable: 2000,
           special: 0,
@@ -373,8 +373,8 @@ describe("cashFlow domain", () => {
         {
           month: "2026-01",
           income: 0,
-          expense: 105000,
-          net: -105000,
+          expense: 102000,
+          net: -102000,
           fixed: 0,
           variable: 2000,
           special: 100000,

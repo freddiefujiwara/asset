@@ -32,6 +32,16 @@ export function isSpecialExpense(item) {
   return String(item.category ?? "").startsWith("特別な支出");
 }
 
+/**
+ * 「支出」の唯一の定義（月次・年次・明細で共通、年次キャッシュアウトが正）。
+ * 出金かつ振替でなく、分類が除外でないもの。特別な支出は分類では
+ * 除外だが実支出なので含める。生活費はこの部分集合（固定費＋変動費）。
+ */
+export function isCashOutEntry(item) {
+  if (!item || item.isTransfer || Number(item.amount) >= 0) return false;
+  return getExpenseType(item) !== "exclude" || isSpecialExpense(item);
+}
+
 export function getCategoryLabel(item) {
   const category = item?.category;
   return typeof category === "string" && category.length > 0 ? category : UNCATEGORIZED;
