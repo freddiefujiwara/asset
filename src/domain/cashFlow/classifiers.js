@@ -11,6 +11,8 @@ export const getExpenseType = (categoryOrItem) => {
   const category = String(rawCategory ?? "");
 
   if (isTransfer) return "exclude";
+  // 暗号資産の現物買付（楽天ウォレットの「現物取引」表記）は投資であり支出ではない
+  if (isObj && String(categoryOrItem.name ?? "").includes("現物取引")) return "exclude";
   if (category.startsWith("特別な支出")) return "exclude";
   if (category.startsWith("現金")) return "exclude";
   if (category.startsWith("カード")) return "exclude";
