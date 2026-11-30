@@ -24,7 +24,7 @@ import {
   buildAnnualTableJson,
   buildConditionsAndAlgorithmJson,
 } from "@/features/fireSimulator/formatters";
-import { buildSideFireTrajectories } from "@/domain/progress";
+import { buildSideFireTrajectories, buildSideFireAnnualSimulations } from "@/domain/progress";
 import SideFireTrajectoryChart from "@/components/SideFireTrajectoryChart.vue";
 
 // サイドFIREの検証用に比べる手取り年収（円）。
@@ -107,6 +107,35 @@ export function useFireSimulatorViewModel() {
       : [],
   );
 
+  // 年齢別収支・資産推移グラフのタブ切り替え。通常のシミュレーションと、
+  // サイドFIRE（今すぐ切り替え）の収入別を同じグラフで比べる。
+  const sideFireAnnualSimulations = computed(() =>
+    data.value
+      ? buildSideFireAnnualSimulations({
+          portfolio: data.value,
+          baseParams: baseParams.value,
+          annualIncomesYen: SIDE_FIRE_SCENARIO_INCOMES_YEN,
+        })
+      : [],
+  );
+
+  const annualChartTabs = computed(() => [
+    { id: "default", label: "通常" },
+    ...sideFireAnnualSimulations.value.map((simulation) => ({
+      id: `side-${simulation.annualIncomeYen}`,
+      label: `手取り${Math.round(simulation.annualIncomeYen / 10000)}万円`,
+      annualIncomeYen: simulation.annualIncomeYen,
+    })),
+  ]);
+  const annualChartTab = ref("default");
+
+  const displayedAnnualData = computed(() => {
+    const selected = sideFireAnnualSimulations.value.find(
+      (simulation) => `side-${simulation.annualIncomeYen}` === annualChartTab.value,
+    );
+    return selected ? selected.annualData : annualSimulationData.value;
+  });
+
   const fireAchievementMonth = computed(() => growthData.value.fireReachedMonth);
   const fireAchievementAge = computed(() => Math.floor(currentAge.value + fireAchievementMonth.value / 12));
   const pensionAnnualAtFire = computed(() => calculateMonthlyPension(60, fireAchievementAge.value) * 12);
@@ -142,6 +171,13 @@ export function useFireSimulatorViewModel() {
     }
     return list;
   });
+
+  // サイドFIREのタブでは「FIRE達成」の節目が意味を持たないため除く。
+  const displayedAnnotations = computed(() =>
+    annualChartTab.value === "default"
+      ? chartAnnotations.value
+      : chartAnnotations.value.filter((annotation) => annotation.label !== "FIRE達成"),
+  );
 
   const daughterBreakdown = computed(() => calculateDaughterAssetsBreakdown(data.value));
 
@@ -275,6 +311,10 @@ export function useFireSimulatorViewModel() {
     postFireFirstYearExtraExpense,
     growthData,
     annualSimulationData,
+    annualChartTabs,
+    annualChartTab,
+    displayedAnnualData,
+    displayedAnnotations,
     sideFireTrajectories,
     SideFireTrajectoryChart,
     fireAchievementMonth,
