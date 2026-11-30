@@ -27,6 +27,23 @@ describe("useCashFlowViewModel", () => {
     expect(vm.kpis.value).toHaveProperty("income");
   });
 
+  it("limits the listed rows to the most recent 12 months", () => {
+    const cashFlow = [];
+    for (let i = 0; i < 15; i++) {
+      const year = i < 12 ? "2024" : "2025";
+      const m = String((i % 12) + 1).padStart(2, "0");
+      cashFlow.push({ date: `${year}-${m}-15`, amount: 1000, isTransfer: false, category: "給与", name: "x" });
+    }
+    dataRef.value = { cashFlow };
+    const vm = useCashFlowViewModel();
+    expect(vm.uniqueMonths.value).toHaveLength(12);
+    expect(vm.uniqueMonths.value).not.toContain("2024-01");
+    expect(vm.uniqueMonths.value).not.toContain("2024-03");
+    expect(vm.uniqueMonths.value).toContain("2024-04");
+    expect(vm.uniqueMonths.value).toContain("2025-03");
+    expect(vm.filteredCashFlow.value).toHaveLength(12);
+  });
+
   it("limits the chart data to the most recent 12 months", () => {
     const cashFlow = [];
     for (let i = 0; i < 15; i++) {
@@ -37,7 +54,7 @@ describe("useCashFlowViewModel", () => {
     }
     dataRef.value = { cashFlow };
     const vm = useCashFlowViewModel();
-    expect(vm.monthlyData.value).toHaveLength(15);
+    expect(vm.monthlyData.value).toHaveLength(12);
     expect(vm.recentMonthlyData.value).toHaveLength(12);
     expect(vm.recentMonthlyData.value[0].month).toBe("2024-04");
     expect(vm.recentMonthlyData.value[11].month).toBe("2025-03");
@@ -50,7 +67,7 @@ describe("useCashFlowViewModel", () => {
     expect(vm.getMonthlyMfcfJson("2025-01")).toContain("2025-01-01");
   });
 
-  it("limits copy target months to latest 13 months and returns all when fewer", () => {
+  it("limits copy target months to the displayed 12 months and returns all when fewer", () => {
     dataRef.value = {
       cashFlow: [
         { date: "2025-08-01", amount: 1 },
@@ -84,7 +101,6 @@ describe("useCashFlowViewModel", () => {
       "2024-11",
       "2024-10",
       "2024-09",
-      "2024-08",
     ]);
 
     dataRef.value = {

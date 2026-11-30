@@ -13,9 +13,11 @@ import {
   buildCashFlowReview,
 } from "@/domain/cashFlow";
 import { getPast12MonthSummary } from "@/domain/fire";
+import { shiftMonthKey } from "@/domain/home";
 
 const MAX_COPY_TARGET_MONTHS = 13;
 const PAST_MONTH_LOOKBACK_COUNT = 12;
+const DISPLAY_MONTHS_COUNT = 12;
 
 /**
  * Manage state and actions for the Cash Flow page.
@@ -39,7 +41,20 @@ export function useCashFlowViewModel() {
   const sortKey = ref("date");
   const sortOrder = ref("desc");
 
-  const cashFlowRaw = computed(() => data.value?.cashFlow ?? []);
+  // 画面の対象は、最新の明細がある月を基準に直近12か月分だけにする
+  // （全期間分は明細一覧もグラフも重く、古い月の確認は不要なため）。
+  // ストアのデータ自体は全期間のままで、FIRE計算など他画面には影響しない。
+  const cashFlowRaw = computed(() => {
+    const rows = data.value?.cashFlow ?? [];
+    if (!rows.length) return rows;
+    const latestMonth = rows.reduce((max, row) => {
+      const month = String(row?.date ?? "").slice(0, 7);
+      return month > max ? month : max;
+    }, "");
+    if (!latestMonth) return rows;
+    const cutoff = shiftMonthKey(latestMonth, -(DISPLAY_MONTHS_COUNT - 1));
+    return rows.filter((row) => String(row?.date ?? "").slice(0, 7) >= cutoff);
+  });
 
   const filteredCashFlow = computed(() => {
     const filtered = filterCashFlow(cashFlowRaw.value, {
