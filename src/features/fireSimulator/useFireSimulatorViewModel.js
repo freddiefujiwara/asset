@@ -1,4 +1,4 @@
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { storeToRefs } from "pinia";
 import { usePortfolioData } from "@/composables/usePortfolioData";
 import { useFireSimulatorStore } from "@/stores/fireSimulator";
@@ -11,7 +11,6 @@ import {
   generateGrowthTable,
   generateAnnualSimulation,
   calculateMonthlyPension,
-  runMonteCarloSimulation,
   calculateDaughterAssetsBreakdown,
   generateAlgorithmExplanationSegments,
 } from "@/domain/fire";
@@ -54,10 +53,6 @@ export function useFireSimulatorViewModel() {
     useAutoFirstYearExtra,
     withdrawalRate,
     includeBonus,
-    useMonteCarlo,
-    monteCarloTrials,
-    monteCarloVolatility,
-    monteCarloSeed,
     manualMonthlyExpense,
     useAutoExpense,
     manualRegularMonthlyIncome,
@@ -190,38 +185,10 @@ export function useFireSimulatorViewModel() {
       postFireExtraExpenseMonthly: postFireExtraExpense.value,
       postFireFirstYearExtraExpense: postFireFirstYearExtraExpense.value,
       retirementLumpSumAtFire: retirementLumpSumAtFire.value,
-      useMonteCarlo: useMonteCarlo.value,
-      monteCarloTrials: monteCarloTrials.value,
-      monteCarloVolatilityPct: monteCarloVolatility.value,
     }),
   );
 
   const algorithmExplanationFull = computed(() => algorithmExplanationSegments.value.map((seg) => seg.value).join(""));
-
-  const monteCarloResults = ref(null);
-  const isCalculatingMonteCarlo = ref(false);
-
-  const runMonteCarlo = () => {
-    if (!useMonteCarlo.value) {
-      monteCarloResults.value = null;
-      return;
-    }
-    isCalculatingMonteCarlo.value = true;
-    setTimeout(() => {
-      monteCarloResults.value = runMonteCarloSimulation(simulationParams.value, {
-        trials: monteCarloTrials.value,
-        annualVolatility: monteCarloVolatility.value / 100,
-        seed: monteCarloSeed.value,
-      });
-      isCalculatingMonteCarlo.value = false;
-    }, 10);
-  };
-
-  watch(useMonteCarlo, (val) => {
-    if (!val) {
-      monteCarloResults.value = null;
-    }
-  });
 
   const conditionsPayload = computed(() => ({
     totalFinancialAssetsYen: initialAssets.value,
@@ -252,9 +219,6 @@ export function useFireSimulatorViewModel() {
     JSON.stringify(
       buildConditionsAndAlgorithmJson({
         conditions: conditionsPayload.value,
-        monteCarloResults: monteCarloResults.value,
-        monteCarloVolatility: monteCarloVolatility.value,
-        monteCarloSeed: monteCarloSeed.value,
         estimatedMonthlyPensionAt60: estimatedMonthlyPensionAt60.value,
         pensionAnnualAtFire: pensionAnnualAtFire.value,
         fireAchievementAge: fireAchievementAge.value,
@@ -286,10 +250,6 @@ export function useFireSimulatorViewModel() {
     useAutoFirstYearExtra,
     withdrawalRate,
     includeBonus,
-    useMonteCarlo,
-    monteCarloTrials,
-    monteCarloVolatility,
-    monteCarloSeed,
     firePortfolio,
     initialAssets,
     riskAssets,
@@ -325,9 +285,6 @@ export function useFireSimulatorViewModel() {
     chartAnnotations,
     fireDate,
     formatMonths,
-    isCalculatingMonteCarlo,
-    runMonteCarlo,
-    monteCarloResults,
     algorithmExplanationSegments,
     copyConditionsAndAlgorithm,
     copyAnnualTable,

@@ -17,5 +17,4 @@ export {
   performFireSimulation,
   generateGrowthTable,
   generateAnnualSimulation,
-  runMonteCarloSimulation,
 } from "./fire/engine";

@@ -34,29 +34,13 @@ describe("fireSimulator formatters", () => {
   it("builds export payloads", () => {
     const full = buildConditionsAndAlgorithmJson({
       conditions: { a: 1 },
-      monteCarloResults: { successRate: 0.87, p10: 1, p50: 2, p90: 3, trials: 1000 },
-      monteCarloVolatility: 20,
-      monteCarloSeed: 99,
       estimatedMonthlyPensionAt60: 100,
       pensionAnnualAtFire: 200,
       fireAchievementAge: 50,
       algorithmExplanation: "detail",
     });
     expect(full.conditions).toEqual({ a: 1 });
-    expect(full.monteCarlo.successRatePercent).toBe("87.0");
     expect(full.pensionEstimates.userMonthlyAtAge60Yen).toBeGreaterThan(0);
-
-    const withoutMonteCarlo = buildConditionsAndAlgorithmJson({
-      conditions: {},
-      monteCarloResults: null,
-      monteCarloVolatility: 0,
-      monteCarloSeed: 0,
-      estimatedMonthlyPensionAt60: 0,
-      pensionAnnualAtFire: 0,
-      fireAchievementAge: 60,
-      algorithmExplanation: "",
-    });
-    expect(withoutMonteCarlo.monteCarlo).toBeNull();
 
     expect(
       buildAnnualTableJson([
