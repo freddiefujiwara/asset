@@ -4,7 +4,6 @@ import CopyButton from "@/components/CopyButton.vue";
 import CashFlowBarChart from "@/components/CashFlowBarChart.vue";
 import CashFlowTable from "@/components/CashFlowTable.vue";
 import IncomeChart from "@/components/IncomeChart.vue";
-import PieChart from "@/components/PieChart.vue";
 import { useCashFlowViewModel } from "@/features/cashFlow/useCashFlowViewModel";
 
 const monthLabel = (monthKey) => {
@@ -49,8 +48,7 @@ const {
   activeTab,
   selectedMonth,
   monthKpis,
-  monthCategoryPieData,
-  openDetailForCategory,
+  monthlyConclusion,
 } = useCashFlowViewModel();
 </script>
 
@@ -75,6 +73,23 @@ const {
     </div>
 
     <template v-if="activeTab === 'monthly'">
+    <div v-if="monthlyConclusion" class="table-wrap conclusion-card">
+      <h3 class="section-title">先月（{{ monthLabel(monthlyConclusion.month) }}・確定分）の結論</h3>
+      <p v-if="monthlyConclusion.isOver" class="conclusion-headline">
+        生活費は平均より +{{ monthlyConclusion.overRatePct }}% です<template v-if="monthlyConclusion.topCategory">。主因は {{ monthlyConclusion.topCategory.label }} です</template>
+      </p>
+      <p v-else class="conclusion-headline">生活費は平常の範囲です</p>
+      <p class="meta">
+        生活費 <span class="amount-value">{{ formatYen(reviewList.livingCostYen) }}</span>
+        ／ 直近12か月平均 <span class="amount-value">{{ formatYen(reviewList.averageLivingCostYen) }}</span>
+        <template v-if="monthlyConclusion.specialTotalYen">
+          ／ 特別支出 <span class="amount-value">{{ formatYen(monthlyConclusion.specialTotalYen) }}</span>（生活費とは別枠）
+        </template>
+      </p>
+      <p v-if="monthlyConclusion.isOver" class="meta">違うところの内訳は下の要確認リストから明細を確認できます。</p>
+      <p v-else class="meta">確認は以上です。閉じて大丈夫です。</p>
+    </div>
+
     <div class="filter-section table-wrap">
       <div class="filter-grid">
         <div class="filter-item">
@@ -101,31 +116,12 @@ const {
           {{ formatYen(monthKpis.net) }}
         </p>
       </article>
-      <article class="card">
-        <h2>振替合計</h2>
-        <p class="amount-value">{{ formatYen(monthKpis.transfers) }}</p>
-      </article>
     </div>
 
     <CashFlowBarChart :data="recentMonthlyData" :show-net="true" :averages="pastAverages" />
 
-    <div class="chart-grid">
-      <PieChart
-        title="カテゴリ別支出内訳"
-        :data="monthCategoryPieData"
-        :value-formatter="formatYen"
-        @select="openDetailForCategory"
-      />
-    </div>
-    <p class="meta">カテゴリを選ぶと、その月の明細を表示します。</p>
-
     <div class="table-wrap review-section">
       <h3 class="section-title">要確認リスト（{{ monthLabel(reviewList.month) }}・確定分）</h3>
-      <p class="meta">
-        生活費 <span class="amount-value">{{ formatYen(reviewList.livingCostYen) }}</span>
-        ／ 直近12か月平均 <span class="amount-value">{{ formatYen(reviewList.averageLivingCostYen) }}</span>
-        <strong v-if="reviewList.livingCostOverAverage" class="error">（平均の+10%超・要確認）</strong>
-      </p>
       <template v-if="reviewList.categories.length">
         <p class="meta">基準（12か月平均）を+10%以上上回ったカテゴリです。クリックすると明細を表示します。</p>
         <ul class="review-list">
@@ -226,10 +222,6 @@ const {
           {{ formatYen(kpis.net) }}
         </p>
       </article>
-      <article class="card">
-        <h2>振替合計</h2>
-        <p class="amount-value">{{ formatYen(kpis.transfers) }}</p>
-      </article>
     </div>
 
     <div class="table-wrap api-actions">
@@ -304,6 +296,12 @@ const {
 </template>
 
 <style scoped>
+.conclusion-headline {
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin: 8px 0;
+}
+
 .review-list {
   list-style: none;
   margin: 0;

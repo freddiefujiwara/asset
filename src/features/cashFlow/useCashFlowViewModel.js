@@ -4,13 +4,13 @@ import {
   filterCashFlow,
   getKPIs,
   aggregateByMonth,
-  aggregateByCategory,
   getUniqueMonths,
   getUniqueLargeCategories,
   getUniqueSmallCategories,
   sortCashFlow,
   getRecentAverages,
   buildCashFlowReview,
+  summarizeReviewConclusion,
 } from "@/domain/cashFlow";
 import { getPast12MonthSummary } from "@/domain/fire";
 import { shiftMonthKey } from "@/domain/home";
@@ -87,6 +87,8 @@ export function useCashFlowViewModel() {
   const reviewList = computed(() =>
     buildCashFlowReview(cashFlowRaw.value, new Date(), monthlyLiving.value),
   );
+  // 月次タブの先頭に出す結論（先月・確定分の判定）。
+  const monthlyConclusion = computed(() => summarizeReviewConclusion(reviewList.value));
 
   /**
    * Jump from the review list to the month's detail rows for one category.
@@ -107,20 +109,6 @@ export function useCashFlowViewModel() {
       : [],
   );
   const monthKpis = computed(() => getKPIs(monthRows.value));
-  const monthCategoryPieData = computed(() => aggregateByCategory(monthRows.value));
-
-  /**
-   * Jump from the monthly pie chart to the detail rows of that category.
-   */
-  const openDetailForCategory = (label) => {
-    const [large, small = ""] = label.split("/");
-    monthFilter.value = selectedMonth.value;
-    typeFilter.value = "";
-    largeCategoryFilter.value = large;
-    smallCategoryFilter.value = small;
-    searchFilter.value = "";
-    activeTab.value = "detail";
-  };
 
   const kpis = computed(() => getKPIs(filteredCashFlow.value));
   const monthlyData = computed(() => aggregateByMonth(hasActiveFilters.value ? filteredCashFlow.value : cashFlowRaw.value, { includeNet: !hasActiveFilters.value }));
@@ -230,7 +218,6 @@ export function useCashFlowViewModel() {
     activeTab,
     selectedMonth,
     monthKpis,
-    monthCategoryPieData,
-    openDetailForCategory,
+    monthlyConclusion,
   };
 }
