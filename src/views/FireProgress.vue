@@ -55,13 +55,13 @@ const monthLabel = (monthKey) => {
           前提を変えて試す場合は <RouterLink to="/fire">FIRE計算</RouterLink> を使ってください。
         </p>
         <p v-else-if="primaryProgress?.kind === 'full'" class="meta">
-          サイドFIRE（週3勤務で年収 {{ formatYen(progress.sideFireAnnualIncomeYen) }} の収入が続く場合）は、
+          サイドFIRE（週3勤務で手取り年収 {{ formatYen(progress.sideFireAnnualIncomeYen) }} の収入が続く場合）は、
           現在の前提ではすでに到達可能な水準のため、主指標を完全FIRE（収入ゼロ前提）に切り替えています。
           完全FIREは総資産を対象に計算しています。
           前提を変えて試す場合は <RouterLink to="/fire">FIRE計算</RouterLink> を使ってください。
         </p>
         <p v-else class="meta">
-          前提: 週3勤務で年収 {{ formatYen(progress.sideFireAnnualIncomeYen) }} の収入が続く場合。
+          前提: 週3勤務で手取り年収 {{ formatYen(progress.sideFireAnnualIncomeYen) }} の収入が続く場合。
           FIRE対象資産は総資産から大学資金 {{ formatYen(universityFundYen) }} を除いた額です。
           前提を変えて試す場合は <RouterLink to="/fire">FIRE計算</RouterLink> を使ってください。
         </p>
@@ -144,7 +144,7 @@ const monthLabel = (monthKey) => {
         </table>
 
         <p v-if="secondaryProgress" class="meta">
-          補助指標（{{ secondaryProgress.label }}<template v-if="secondaryProgress.kind === 'full'">・収入ゼロ前提</template><template v-else>・週3勤務で年収 {{ formatYen(progress.sideFireAnnualIncomeYen) }} の収入が続く前提</template>）:
+          補助指標（{{ secondaryProgress.label }}<template v-if="secondaryProgress.kind === 'full'">・収入ゼロ前提</template><template v-else>・週3勤務で手取り年収 {{ formatYen(progress.sideFireAnnualIncomeYen) }} の収入が続く前提</template>）:
           <template v-if="secondaryProgress.achieved">
             達成済み（到達率 {{ secondaryProgress.progressRatePct != null ? `${secondaryProgress.progressRatePct.toFixed(1)}%` : "—" }}・現在の前提では到達可能な水準です）
           </template>
@@ -229,7 +229,7 @@ const monthLabel = (monthKey) => {
         <h2 class="section-title">サイドFIRE（収入別の見込み）</h2>
         <table>
           <thead>
-            <tr><th>継続収入（年収）</th><th>到達率</th><th>到達見込み</th></tr>
+            <tr><th>継続収入（手取り年収）</th><th>額面の目安</th><th>到達率</th><th>到達見込み</th></tr>
           </thead>
           <tbody>
             <tr v-for="scenario in sideScenarios" :key="scenario.annualIncomeYen">
@@ -237,6 +237,7 @@ const monthLabel = (monthKey) => {
                 {{ formatYen(scenario.annualIncomeYen) }}
                 <template v-if="scenario.isCurrentPremise">（現在の前提）</template>
               </th>
+              <td>約{{ formatYen(scenario.grossEstimateYen) }}</td>
               <td>
                 {{ scenario.progressRatePct != null ? `${scenario.progressRatePct.toFixed(1)}%` : "—" }}
               </td>
@@ -250,7 +251,9 @@ const monthLabel = (monthKey) => {
         </table>
         <p class="meta">
           FIRE後の継続収入だけを変えた場合の見込みです。生活費・想定利回りなどの
-          その他の前提は現在の前提のままです。
+          その他の前提は現在の前提のままです。継続収入は手取りで、計算では税金や
+          社会保険料を引かずに生活費と相殺しています。額面の目安は、給与所得者で
+          社会保険に加入する前提の簡易計算（扶養控除などは含みません）です。
         </p>
       </section>
 
