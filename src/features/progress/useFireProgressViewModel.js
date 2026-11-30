@@ -15,6 +15,7 @@ import {
   buildGoalChartData,
   buildProjectionTrend,
   buildProgressTrend,
+  buildSideFireScenarios,
 } from "@/domain/progress";
 import { fireDate, formatMonths } from "@/features/fireSimulator/formatters";
 
@@ -65,6 +66,25 @@ export function useFireProgressViewModel() {
 
   const sideProgress = computed(() => describeRun(progress.value?.side));
   const fullProgress = computed(() => describeRun(progress.value?.full));
+
+  // サイドFIREの収入別シナリオ（現在の前提＋年収300万・200万・100万円）。
+  const sideScenarios = computed(() => {
+    if (!data.value) return [];
+    const currentIncomeYen = getSideFireAnnualIncomeYen();
+    const incomesYen = [
+      currentIncomeYen,
+      ...[3000000, 2000000, 1000000].filter((yen) => yen !== currentIncomeYen),
+    ];
+    return buildSideFireScenarios({
+      portfolio: data.value,
+      baseParams: baseParams.value,
+      annualIncomesYen: incomesYen,
+    }).map(({ annualIncomeYen, run }) => ({
+      annualIncomeYen,
+      isCurrentPremise: annualIncomeYen === currentIncomeYen,
+      ...describeRun(run),
+    }));
+  });
 
   // 主指標の振り分け（ドメインの selectProgressFocus）。
   // サイドFIREが到達可能な水準になったら完全FIREが主指標に昇格する。
@@ -247,6 +267,7 @@ export function useFireProgressViewModel() {
     progress,
     sideProgress,
     fullProgress,
+    sideScenarios,
     focus,
     bothReached,
     primaryProgress,

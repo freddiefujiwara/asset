@@ -111,6 +111,47 @@ function summarizeRun(params, currentAssetsYen) {
  * @param {number} [args.universityFundYen]
  * @param {number} [args.sideFireAnnualIncomeYen]
  */
+// サイドFIREの計算。週3勤務の収入が続く分を、FIRE後の追加支出の
+// マイナスとしてエンジンに渡す（エンジンはFIRE後に定期収入が
+// ゼロになる前提のため、継続収入は支出側で相殺するのが既存の枠組みに合う）。
+function computeSideFireRun({ sharedParams, baseParams, fireTargetAssetsYen, sideFireAnnualIncomeYen }) {
+  const sideFireMonthlyIncomeYen = Math.round(sideFireAnnualIncomeYen / 12);
+  return summarizeRun(
+    {
+      ...sharedParams,
+      initialAssets: fireTargetAssetsYen,
+      postFireExtraExpense:
+        Number(baseParams?.postFireExtraExpense ?? 0) - sideFireMonthlyIncomeYen,
+    },
+    fireTargetAssetsYen,
+  );
+}
+
+/**
+ * サイドFIREの収入別シナリオ。継続収入の前提だけを変えて、
+ * それぞれの到達見込みを計算する。
+ */
+export function buildSideFireScenarios({
+  portfolio,
+  baseParams,
+  universityFundYen = getUniversityFundYen(),
+  annualIncomesYen = [],
+}) {
+  const fireTargetAssetsYen = computeFireTargetAssetsYen(portfolio, universityFundYen);
+  const firePortfolio = calculateFirePortfolio(portfolio);
+  const riskAssetsYen = Math.min(firePortfolio.riskAssetsYen, fireTargetAssetsYen);
+  const sharedParams = { ...baseParams, riskAssets: riskAssetsYen };
+  return annualIncomesYen.map((annualIncomeYen) => ({
+    annualIncomeYen,
+    run: computeSideFireRun({
+      sharedParams,
+      baseParams,
+      fireTargetAssetsYen,
+      sideFireAnnualIncomeYen: annualIncomeYen,
+    }),
+  }));
+}
+
 export function buildFireProgress({
   portfolio,
   baseParams,
@@ -129,19 +170,12 @@ export function buildFireProgress({
     riskAssets: riskAssetsYen,
   };
 
-  // サイドFIREの計算。週3勤務の収入が続く分を、FIRE後の追加支出の
-  // マイナスとしてエンジンに渡す（エンジンはFIRE後に定期収入が
-  // ゼロになる前提のため、継続収入は支出側で相殺するのが既存の枠組みに合う）。
-  const sideFireMonthlyIncomeYen = Math.round(sideFireAnnualIncomeYen / 12);
-  const side = summarizeRun(
-    {
-      ...sharedParams,
-      initialAssets: fireTargetAssetsYen,
-      postFireExtraExpense:
-        Number(baseParams?.postFireExtraExpense ?? 0) - sideFireMonthlyIncomeYen,
-    },
+  const side = computeSideFireRun({
+    sharedParams,
+    baseParams,
     fireTargetAssetsYen,
-  );
+    sideFireAnnualIncomeYen,
+  });
 
   // 完全FIREの計算。FIRE計算画面の現在の表示と同じ前提・同じ資産範囲
   // （本人・妻の合計、大学資金は差し引かない）で計算する。

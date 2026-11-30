@@ -11,6 +11,7 @@ const {
   progress,
   sideProgress,
   fullProgress,
+  sideScenarios,
   bothReached,
   primaryProgress,
   secondaryProgress,
@@ -221,6 +222,35 @@ const monthLabel = (monthKey) => {
           働き続けた場合のシミュレーションです。純資産の見込みでは、住宅ローン残高が
           毎月の返済額ずつ均等に減るものとして近似しています（利息を分離できないため、
           実際の残高推移とは異なります）。ローン以外の負債は一定とみなしています。
+        </p>
+      </section>
+
+      <section v-if="sideScenarios.length" class="table-wrap">
+        <h2 class="section-title">サイドFIRE（収入別の見込み）</h2>
+        <table>
+          <thead>
+            <tr><th>継続収入（年収）</th><th>到達率</th><th>到達見込み</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="scenario in sideScenarios" :key="scenario.annualIncomeYen">
+              <th>
+                {{ formatYen(scenario.annualIncomeYen) }}
+                <template v-if="scenario.isCurrentPremise">（現在の前提）</template>
+              </th>
+              <td>
+                {{ scenario.progressRatePct != null ? `${scenario.progressRatePct.toFixed(1)}%` : "—" }}
+              </td>
+              <td>
+                <template v-if="scenario.alreadyReached">達成済み（現在の前提では到達可能な水準です）</template>
+                <template v-else-if="scenario.reached">{{ scenario.dateLabel }}（あと{{ scenario.durationLabel }}・{{ scenario.ageLabel }}時点）</template>
+                <template v-else>現在の前提では見込みが立ちません</template>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="meta">
+          FIRE後の継続収入だけを変えた場合の見込みです。生活費・想定利回りなどの
+          その他の前提は現在の前提のままです。
         </p>
       </section>
 
