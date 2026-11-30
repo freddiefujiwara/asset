@@ -62,6 +62,12 @@ describe("cashFlow domain", () => {
       expect(getExpenseType("カード/支払")).toBe("exclude");
     });
 
+    it("classifies investments as exclude", () => {
+      expect(getExpenseType("その他/事業投資")).toBe("exclude");
+      expect(getExpenseType({ isTransfer: false, category: "その他/雑費", name: "ラクテンウォレットカブシキガイシャ 現物取引" })).toBe("exclude");
+      expect(getExpenseType({ isTransfer: false, category: "その他/雑費", name: "SMART PARK 楽天市場店 マグセーフ カード ウォレット 財布" })).toBe("variable");
+    });
+
     it("handles objects without category", () => {
       expect(getExpenseType({ isTransfer: false })).toBe("variable");
     });
