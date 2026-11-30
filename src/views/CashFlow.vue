@@ -64,6 +64,9 @@ const {
 // 明細へ飛ぶときは帰り先（月次の月とスクロール位置）を残し、
 // 「月次に戻る」で見ていた場所へそのまま戻れるようにする。
 const jump = (params) => jumpToDetail(params, window.scrollY);
+// 顔ぶれからは、月次で選んでいる月の明細へ飛ぶ（その月で絞り込まれた状態にする）。
+const jumpFace = (face) =>
+  jump({ month: selectedMonth.value, largeCategory: face.large, smallCategory: face.small });
 const back = async () => {
   const y = backToMonthly();
   await nextTick();
@@ -140,12 +143,44 @@ const hasDeviation = computed(() =>
       <h3 class="section-title">いつも（直近12か月平均・当月を除く）</h3>
       <PlStatement :averages="baselineProfile.averages" />
 
+      <h4 class="sub-title">収入の顔ぶれ</h4>
+      <FaceBars
+        v-if="baselineProfile.incomeFaces.length"
+        :faces="baselineProfile.incomeFaces.slice(0, 10)"
+        :months-count="baselineProfile.months.length"
+        color="#22c55e"
+        @select="jumpFace"
+      />
+      <p v-else class="meta">内訳はありません。</p>
+
       <h4 class="sub-title">固定費の顔ぶれ</h4>
       <FaceBars
+        v-if="baselineProfile.fixedFaces.length"
         :faces="baselineProfile.fixedFaces.slice(0, 10)"
         :months-count="baselineProfile.months.length"
-        @select="(face) => jump({ month: '', largeCategory: face.large, smallCategory: face.small })"
+        @select="jumpFace"
       />
+      <p v-else class="meta">内訳はありません。</p>
+
+      <h4 class="sub-title">変動費の顔ぶれ</h4>
+      <FaceBars
+        v-if="baselineProfile.variableFaces.length"
+        :faces="baselineProfile.variableFaces.slice(0, 10)"
+        :months-count="baselineProfile.months.length"
+        color="#f59e0b"
+        @select="jumpFace"
+      />
+      <p v-else class="meta">内訳はありません。</p>
+
+      <h4 class="sub-title">特別な支出の顔ぶれ</h4>
+      <FaceBars
+        v-if="baselineProfile.specialFaces.length"
+        :faces="baselineProfile.specialFaces.slice(0, 10)"
+        :months-count="baselineProfile.months.length"
+        color="#a855f7"
+        @select="jumpFace"
+      />
+      <p v-else class="meta">内訳はありません。</p>
 
       <h4 class="sub-title">年間のリズム（月ごとの一番大きな支出）</h4>
       <RhythmStrip
@@ -280,6 +315,13 @@ const hasDeviation = computed(() =>
       </article>
     </div>
 
+    <CashFlowTable
+      :items="filteredCashFlow"
+      :sort-key="sortKey"
+      :sort-order="sortOrder"
+      @sort="handleSort"
+    />
+
     <div class="table-wrap api-actions">
       <CopyButton
         label="📋 過去12ヶ月分のサマリをコピー"
@@ -294,13 +336,6 @@ const hasDeviation = computed(() =>
         disabled-on-privacy
       />
     </div>
-
-    <CashFlowTable
-      :items="filteredCashFlow"
-      :sort-key="sortKey"
-      :sort-order="sortOrder"
-      @sort="handleSort"
-    />
     </template>
 
     <template v-else-if="activeTab === 'yearly'">
