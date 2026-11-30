@@ -1,4 +1,4 @@
-import { getCategoryLabel, getExpenseType, isSpecialExpense } from "./classifiers";
+import { getCategoryLabel, getExpenseType, isCashOutEntry, isSpecialExpense } from "./classifiers";
 import { getMonthKey } from "./shared";
 
 // A non-array history (deformed payload, missing section) reads as an
@@ -13,12 +13,11 @@ export function getKPIs(cashFlow) {
   asRows(cashFlow).forEach((item) => {
     if (item.isTransfer) {
       transfers += item.amount;
-    } else {
-      if (item.amount > 0) {
-        income += item.amount;
-      } else {
-        expense += item.amount;
-      }
+    } else if (item.amount > 0) {
+      income += item.amount;
+    } else if (isCashOutEntry(item)) {
+      // 支出は年次キャッシュアウトと同じ定義（分類の除外は数えない）。
+      expense += item.amount;
     }
   });
 
@@ -56,26 +55,34 @@ export function aggregateByMonth(cashFlow, { includeNet = true } = {}) {
       months[month].income += item.amount;
     } else {
       const absAmount = Math.abs(item.amount);
-      months[month].expense += absAmount;
 
-      // 特別支出は "exclude" の一部だが、月次グラフで通常の生活費・
-      // その他の除外と分けて見せるため独立したバケットに分離する。
-      // fixed + variable + special + exclude = expense の関係は維持する。
+      // 支出の定義は年次キャッシュアウトと共通（isCashOutEntry）。
+      // 特別支出は "exclude" の一部だが実支出なので含め、内訳でも
+      // 独立したバケットに分ける。fixed + variable + special = expense。
       const type = isSpecialExpense(item) ? "special" : getExpenseType(item);
       if (type === "special") {
         months[month].special += absAmount;
+        months[month].expense += absAmount;
       } else if (type === "fixed") {
         months[month].fixed += absAmount;
+        months[month].expense += absAmount;
       } else if (type === "variable") {
         months[month].variable += absAmount;
+        months[month].expense += absAmount;
       } else {
         // type は special/fixed/variable のいずれでもなければ exclude のみ
-        // （getExpenseType の戻り値がこの3値＋special に限られるため）
+        // （getExpenseType の戻り値がこの3値＋special に限られるため）。
+        // 除外は支出に数えず、内訳の参考としてだけ残す。
         months[month].exclude += absAmount;
       }
     }
     if (includeNet) {
-      months[month].net += item.amount;
+      // 純収支も同じ定義でそろえる（収入 − 支出。支出は cash_out のみ）。
+      if (item.amount > 0) {
+        months[month].net += item.amount;
+      } else if (isCashOutEntry(item)) {
+        months[month].net += item.amount;
+      }
     }
   });
 
