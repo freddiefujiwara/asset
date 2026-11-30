@@ -106,3 +106,20 @@ export function buildCashFlowReview(cashFlow, now = new Date(), monthlyLiving = 
     },
   };
 }
+
+/**
+ * 要確認リストの結果を、画面の先頭に出す「結論」の材料に要約する。
+ * 文案の組み立てはビュー側で行い、ここでは判定と数値だけを返す。
+ */
+export function summarizeReviewConclusion(review) {
+  if (!review) return null;
+  const average = review.averageLivingCostYen;
+  return {
+    month: review.month,
+    isOver: Boolean(review.livingCostOverAverage),
+    overRatePct:
+      average > 0 ? Math.round((review.livingCostYen / average - 1) * 100) : null,
+    topCategory: review.categories?.[0] ?? null,
+    specialTotalYen: review.special?.totalYen ?? 0,
+  };
+}
