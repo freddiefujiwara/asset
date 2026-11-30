@@ -32,11 +32,6 @@ export const useFireSimulatorStore = defineStore("fireSimulator", () => {
   const withdrawalRate = ref(4);
   const includeBonus = ref(true);
 
-  const useMonteCarlo = ref(false);
-  const monteCarloTrials = ref(1000);
-  const monteCarloVolatility = ref(15);
-  const monteCarloSeed = ref(123);
-
   const manualMonthlyExpense = ref(0);
   const useAutoExpense = ref(true);
   const manualRegularMonthlyIncome = ref(0);
@@ -114,10 +109,6 @@ export const useFireSimulatorStore = defineStore("fireSimulator", () => {
     useAutoFirstYearExtra,
     withdrawalRate,
     includeBonus,
-    useMonteCarlo,
-    monteCarloTrials,
-    monteCarloVolatility,
-    monteCarloSeed,
     manualMonthlyExpense,
     useAutoExpense,
     manualRegularMonthlyIncome,
