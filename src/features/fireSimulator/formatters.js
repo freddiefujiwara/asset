@@ -37,9 +37,6 @@ export function formatMonths(months) {
 
 export function buildConditionsAndAlgorithmJson({
   conditions,
-  monteCarloResults,
-  monteCarloVolatility,
-  monteCarloSeed,
   estimatedMonthlyPensionAt60,
   pensionAnnualAtFire,
   fireAchievementAge,
@@ -47,17 +44,6 @@ export function buildConditionsAndAlgorithmJson({
 }) {
   return {
     conditions,
-    monteCarlo: monteCarloResults
-      ? {
-          successRatePercent: (monteCarloResults.successRate * 100).toFixed(1),
-          p10Yen: monteCarloResults.p10,
-          p50Yen: monteCarloResults.p50,
-          p90Yen: monteCarloResults.p90,
-          trials: monteCarloResults.trials,
-          volatilityPercent: monteCarloVolatility,
-          seed: monteCarloSeed,
-        }
-      : null,
     pensionEstimates: {
       householdMonthlyAtUserAge60Yen: estimatedMonthlyPensionAt60,
       householdAnnualAtUserAge60Yen: pensionAnnualAtFire,

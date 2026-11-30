@@ -57,20 +57,6 @@ describe("fire domain", () => {
       expect(segments.find(s => s.value === "45")).toBeDefined();
     });
 
-    it("generates Monte Carlo explanation segments", () => {
-      const params = {
-        daughterBreakdown: { cash: 0, stocks: 0, funds: 0, pensions: 0, points: 0, liabilities: 0 },
-        fireAchievementAge: 45,
-        pensionAnnualAtFire: 1200000,
-        withdrawalRatePct: 4,
-        postFireExtraExpenseMonthly: 60000,
-        useMonteCarlo: true,
-        monteCarloTrials: 1000,
-        monteCarloVolatilityPct: 15,
-      };
-      const segments = generateAlgorithmExplanationSegments(params);
-      expect(segments.find(s => s.value.includes("モンテカルロ法"))).toBeDefined();
-    });
   });
 
   describe("calculateRiskAssets", () => {

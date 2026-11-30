@@ -1,4 +1,4 @@
-import { nextTick, ref, reactive } from "vue";
+import { ref, reactive } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 
@@ -35,7 +35,6 @@ vi.mock("@/domain/fire", async (importOriginal) => {
       return { fireReachedMonth: 12, table: [{ month: 12, assets: 777 }] };
     },
     generateAnnualSimulation: () => [{ age: 40, income: 10, pension: 2, expenses: 3, investmentGain: 4, withdrawal: 5, assets: 6, cashAssets: 7, riskAssets: 8 }],
-    runMonteCarloSimulation: () => ({ successRate: 0.5, p10: 1, p50: 2, p90: 3, trials: 100 }),
     calculateDaughterAssetsBreakdown: () => ({}),
     generateAlgorithmExplanationSegments: () => [{ value: "abc" }],
   };
@@ -47,7 +46,6 @@ import { useFireSimulatorViewModel } from "@/features/fireSimulator/useFireSimul
 describe("useFireSimulatorViewModel", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
-    vi.useFakeTimers();
     growthTableSpy.mockClear();
     mockData.value = { cashFlow: [] };
   });
@@ -104,19 +102,4 @@ describe("useFireSimulatorViewModel", () => {
     expect(vm.displayedAnnotations.value.find((a) => a.label === "FIRE達成")).toBeUndefined();
   });
 
-  it("runs monte carlo only when enabled and clears results when disabled", async () => {
-    const vm = useFireSimulatorViewModel();
-    vm.runMonteCarlo();
-    expect(vm.monteCarloResults.value).toBeNull();
-
-    vm.useMonteCarlo.value = true;
-    vm.runMonteCarlo();
-    vi.runAllTimers();
-    expect(vm.monteCarloResults.value.successRate).toBe(0.5);
-
-    vm.useMonteCarlo.value = false;
-    vm.runMonteCarlo();
-    await nextTick();
-    expect(vm.monteCarloResults.value).toBeNull();
-  });
 });

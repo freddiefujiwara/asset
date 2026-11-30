@@ -5,7 +5,6 @@ import { formatYen } from "@/domain/format";
 const props = defineProps({
   data: { type: Array, required: true },
   annotations: { type: Array, default: () => [] },
-  monteCarloPaths: { type: Object, default: null },
 });
 
 const chartContainerRef = ref(null);
@@ -22,17 +21,7 @@ const maxCashFlow = computed(() => {
   return Math.max(...vals, 1000000);
 });
 
-const maxAssets = computed(() => {
-  const baseMax = Math.max(...props.data.map(d => d.assets), 10000000);
-  if (!props.monteCarloPaths) return baseMax;
-
-  const pMax = Math.max(
-    ...(props.monteCarloPaths.p10Path || []),
-    ...(props.monteCarloPaths.p50Path || []),
-    ...(props.monteCarloPaths.p90Path || [])
-  );
-  return Math.max(baseMax, pMax);
-});
+const maxAssets = computed(() => Math.max(...props.data.map(d => d.assets), 10000000));
 
 const yScaleCash = (val) => {
   return innerHeight - (val / (maxCashFlow.value * 1.1)) * innerHeight;
@@ -86,27 +75,6 @@ const bars = computed(() => {
 const assetPath = computed(() => {
   if (props.data.length === 0) return "";
   const points = props.data.map((d, i) => `${xScale(i)},${yScaleAssets(d.assets)}`);
-  return `M ${points.join(" L ")}`;
-});
-
-const p10Path = computed(() => {
-  const pData = props.monteCarloPaths?.p10Path;
-  if (!pData) return "";
-  const points = pData.map((v, i) => `${xScale(i)},${yScaleAssets(v)}`);
-  return `M ${points.join(" L ")}`;
-});
-
-const p50Path = computed(() => {
-  const pData = props.monteCarloPaths?.p50Path;
-  if (!pData) return "";
-  const points = pData.map((v, i) => `${xScale(i)},${yScaleAssets(v)}`);
-  return `M ${points.join(" L ")}`;
-});
-
-const p90Path = computed(() => {
-  const pData = props.monteCarloPaths?.p90Path;
-  if (!pData) return "";
-  const points = pData.map((v, i) => `${xScale(i)},${yScaleAssets(v)}`);
   return `M ${points.join(" L ")}`;
 });
 
@@ -213,13 +181,6 @@ const hideTooltip = () => {
           <!-- Asset Line (Deterministic) -->
           <path :d="assetPath" fill="none" stroke="#3b82f6" stroke-width="3" />
 
-          <!-- Monte Carlo Lines -->
-          <template v-if="props.monteCarloPaths">
-            <path :d="p90Path" fill="none" stroke="#3b82f6" stroke-width="1.5" stroke-dasharray="2" opacity="0.6" />
-            <path :d="p50Path" fill="none" stroke="#3b82f6" stroke-width="2" opacity="0.8" />
-            <path :d="p10Path" fill="none" stroke="#ef4444" stroke-width="1.5" stroke-dasharray="2" opacity="0.6" />
-          </template>
-
           <!-- Annotations (Vertical Lines) -->
           <g v-for="(ann, i) in annotationPoints" :key="ann.label + ann.age">
             <line :x1="ann.x" y1="0" :x2="ann.x" :y2="innerHeight" stroke="#8b5cf6" stroke-dasharray="4" stroke-width="1.5" />
@@ -263,12 +224,7 @@ const hideTooltip = () => {
       <div class="legend-item"><span class="box" style="background: #f59e0b;"></span>年金収入</div>
       <div class="legend-item"><span class="box" style="background: #ef4444;"></span>資産取り崩し</div>
       <div class="legend-item"><span class="line" style="border-bottom: 2px dashed var(--text);"></span>支出</div>
-      <div class="legend-item"><span class="line" style="border-bottom: 2px solid #3b82f6;"></span>金融資産 (決定論)</div>
-      <template v-if="props.monteCarloPaths">
-        <div class="legend-item"><span class="line" style="border-bottom: 2px solid #3b82f6; opacity: 0.8;"></span>P50 (中央値)</div>
-        <div class="legend-item"><span class="line" style="border-bottom: 1.5px dashed #3b82f6; opacity: 0.6;"></span>P90 (上位10%)</div>
-        <div class="legend-item"><span class="line" style="border-bottom: 1.5px dashed #ef4444; opacity: 0.6;"></span>P10 (下位10%)</div>
-      </template>
+      <div class="legend-item"><span class="line" style="border-bottom: 2px solid #3b82f6;"></span>金融資産</div>
     </div>
   </div>
 </template>
