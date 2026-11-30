@@ -3,8 +3,8 @@ import { computed } from "vue";
 
 /**
  * 源泉徴収票の年次推移を見る部品。
- * 支払金額を棒、手取り・源泉徴収税額・社会保険料等の金額と
- * 年次キャッシュアウト（Money Forward 明細の集計）を折れ線で描く。
+ * 支払金額と手取り−支出を棒、手取り・源泉徴収税額・社会保険料等の
+ * 金額と年次キャッシュアウト（Money Forward 明細の集計）を折れ線で描く。
  * rows は domain/income.js で正規化済みの年昇順データ。
  */
 const props = defineProps({
@@ -28,17 +28,36 @@ const yMax = computed(() => {
 const y = (value) => PADDING.top + (1 - value / yMax.value) * INNER_HEIGHT;
 
 const slotWidth = computed(() => INNER_WIDTH / Math.max(1, props.rows.length));
-const barWidth = computed(() => Math.min(26, slotWidth.value * 0.55));
+// 支払金額と手取り−支出の2本を並べるため、棒は細めにして間隔を空ける。
+const BAR_GAP = 3;
+const barWidth = computed(() => Math.min(18, slotWidth.value * 0.36));
 const centerX = (index) => PADDING.left + slotWidth.value * (index + 0.5);
 
 const bars = computed(() =>
   props.rows.map((row, index) => ({
     year: row.year,
-    x: centerX(index) - barWidth.value / 2,
+    x: centerX(index) - barWidth.value - BAR_GAP / 2,
     y: y(row.payment),
     width: barWidth.value,
     height: y(0) - y(row.payment),
   })),
+);
+
+// 手取り−支出の棒。支出の集計がある年だけ描く。
+const netBars = computed(() =>
+  props.rows
+    .map((row, index) =>
+      row.netMinusCashOut == null
+        ? null
+        : {
+            year: row.year,
+            x: centerX(index) + BAR_GAP / 2,
+            y: y(row.netMinusCashOut),
+            width: barWidth.value,
+            height: y(0) - y(row.netMinusCashOut),
+          },
+    )
+    .filter((bar) => bar !== null),
 );
 
 const linePoints = (field) =>
@@ -53,16 +72,6 @@ const socialLine = computed(() => linePoints("socialInsurance"));
 const cashOutLine = computed(() =>
   props.rows
     .map((row, index) => (row.cashOut == null ? null : `${centerX(index)},${y(row.cashOut)}`))
-    .filter((point) => point !== null)
-    .join(" "),
-);
-
-// 手取り−支出も支出のある年だけに点がある。
-const netMinusCashOutLine = computed(() =>
-  props.rows
-    .map((row, index) =>
-      row.netMinusCashOut == null ? null : `${centerX(index)},${y(row.netMinusCashOut)}`,
-    )
     .filter((point) => point !== null)
     .join(" "),
 );
@@ -130,12 +139,15 @@ const yTicks = computed(() => {
         stroke="#f59e0b"
         stroke-width="2"
       />
-      <polyline
-        v-if="netMinusCashOutLine"
-        :points="netMinusCashOutLine"
-        fill="none"
-        stroke="#06b6d4"
-        stroke-width="2"
+      <rect
+        v-for="bar in netBars"
+        :key="`netbar-${bar.year}`"
+        :x="bar.x"
+        :y="bar.y"
+        :width="bar.width"
+        :height="bar.height"
+        fill="#06b6d4"
+        opacity="0.85"
       />
 
       <text
@@ -169,7 +181,7 @@ const yTicks = computed(() => {
         <span class="line" style="border-bottom: 3px solid #f59e0b"></span>支出（キャッシュアウト）
       </div>
       <div class="legend-item">
-        <span class="line" style="border-bottom: 3px solid #06b6d4"></span>手取り−支出
+        <span class="swatch" style="background: #06b6d4"></span>手取り−支出
       </div>
     </div>
   </div>
