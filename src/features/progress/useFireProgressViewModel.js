@@ -32,12 +32,7 @@ export function useFireProgressViewModel() {
   // 前提パラメータの組み立てはホーム画面と共通（useFireBaseParams）。
   const { baseParams, currentAge } = useFireBaseParams();
 
-  // 収入の推移（源泉徴収票）は共有モードでも取得する
-  // （GAS側は共有トークンでも action=income を返す）。
-  const incomeRows = computed(() => portfolioStore.income ?? []);
-  const incomeLoading = computed(() => portfolioStore.incomeLoading);
   onMounted(() => {
-    portfolioStore.fetchIncome();
     // The progress assumptions (past-12-month living costs and
     // income) are computed from every mfcf row, so a recent-scope
     // dataset understates them. Upgrade to the full history like
@@ -288,8 +283,6 @@ export function useFireProgressViewModel() {
     totalGoalDeltaLabel,
     netGoalDeltaLabel,
     milestones,
-    incomeRows,
-    incomeLoading,
     universityFundYen: getUniversityFundYen(),
   };
 }
