@@ -248,4 +248,16 @@ describe("summarizeReviewConclusion", () => {
     expect(conclusion.overRatePct).toBe(-10);
     expect(conclusion.topCategory).toBeNull();
   });
+
+  it("tolerates missing categories, special and a zero average", () => {
+    const conclusion = summarizeReviewConclusion({
+      month: "2026-10",
+      livingCostYen: 0,
+      averageLivingCostYen: 0,
+      livingCostOverAverage: false,
+    });
+    expect(conclusion.overRatePct).toBeNull();
+    expect(conclusion.topCategory).toBeNull();
+    expect(conclusion.specialTotalYen).toBe(0);
+  });
 });
