@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildCashFlowReview } from "./review";
+import { buildCashFlowReview, summarizeReviewConclusion } from "./review";
 import { buildLivingCostCard } from "../home/cards";
 
 const NOW = new Date(2026, 10, 10); // 2026-11-10 → 評価対象は先月 2026-10
@@ -212,5 +212,52 @@ describe("buildCashFlowReview edge cases", () => {
     // 窓にだけあるカテゴリは、先月の支出が0で掲載条件にも掛からない
     const windowOnly = review.categories.find((category) => category.label === "日用品");
     expect(windowOnly).toBeUndefined();
+  });
+});
+
+describe("summarizeReviewConclusion", () => {
+  it("summarizes an over-average month with the top category", () => {
+    const conclusion = summarizeReviewConclusion({
+      month: "2026-10",
+      livingCostYen: 17000,
+      averageLivingCostYen: 13333,
+      livingCostOverAverage: true,
+      categories: [{ label: "衣服・美容", excessYen: 3667 }],
+      special: { totalYen: 50000, items: [] },
+    });
+    expect(conclusion).toEqual({
+      month: "2026-10",
+      isOver: true,
+      overRatePct: 28,
+      topCategory: { label: "衣服・美容", excessYen: 3667 },
+      specialTotalYen: 50000,
+    });
+  });
+
+  it("summarizes a normal month and tolerates a missing review", () => {
+    expect(summarizeReviewConclusion(null)).toBeNull();
+    const conclusion = summarizeReviewConclusion({
+      month: "2026-10",
+      livingCostYen: 12000,
+      averageLivingCostYen: 13333,
+      livingCostOverAverage: false,
+      categories: [],
+      special: { totalYen: 0, items: [] },
+    });
+    expect(conclusion.isOver).toBe(false);
+    expect(conclusion.overRatePct).toBe(-10);
+    expect(conclusion.topCategory).toBeNull();
+  });
+
+  it("tolerates missing categories, special and a zero average", () => {
+    const conclusion = summarizeReviewConclusion({
+      month: "2026-10",
+      livingCostYen: 0,
+      averageLivingCostYen: 0,
+      livingCostOverAverage: false,
+    });
+    expect(conclusion.overRatePct).toBeNull();
+    expect(conclusion.topCategory).toBeNull();
+    expect(conclusion.specialTotalYen).toBe(0);
   });
 });

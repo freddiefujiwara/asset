@@ -60,14 +60,12 @@ describe("useCashFlowViewModel", () => {
     expect(vm.recentMonthlyData.value[11].month).toBe("2025-03");
   });
 
-  it("handles category jump to detail and mfcf export", () => {
+  it("handles review category jump to detail and mfcf export", () => {
     const vm = useCashFlowViewModel();
     expect(vm.selectedMonth.value).toBe("2025-01");
-    vm.openDetailForCategory("生活/食費");
+    vm.showReviewCategory("生活");
     expect(vm.activeTab.value).toBe("detail");
-    expect(vm.monthFilter.value).toBe("2025-01");
     expect(vm.largeCategoryFilter.value).toBe("生活");
-    expect(vm.smallCategoryFilter.value).toBe("食費");
     expect(vm.monthKpis.value.income).toBe(2000);
     expect(vm.getMonthlyMfcfJson("2025-01")).toContain("2025-01-01");
   });
