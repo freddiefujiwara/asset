@@ -13,6 +13,26 @@ describe("computeNetFromGrossYen", () => {
     expect(net).toBeGreaterThan(3900000);
     expect(net).toBeLessThan(4100000);
   });
+
+  it("covers every salary deduction and tax bracket with larger grosses", () => {
+    // 給与所得控除と所得税の全 bracket を通る額面の列。
+    // 値は単調増加と大まかな控除率だけを見る。
+    const grosses = [1700000, 7000000, 9000000, 12000000, 20000000, 30000000, 55000000];
+    const nets = grosses.map((g) => computeNetFromGrossYen(g));
+    for (let i = 1; i < nets.length; i++) {
+      expect(nets[i]).toBeGreaterThan(nets[i - 1]);
+    }
+    for (let i = 0; i < grosses.length; i++) {
+      expect(nets[i]).toBeGreaterThan(grosses[i] * 0.4);
+      expect(nets[i]).toBeLessThan(grosses[i]);
+    }
+  });
+
+  it("has no resident tax when the taxable income is zero", () => {
+    // 額面100万円では所得税・住民税の課税所得がともに0になる。
+    const net = computeNetFromGrossYen(1000000);
+    expect(net).toBeCloseTo(1000000 * (1 - 0.1545), 0);
+  });
 });
 
 describe("estimateGrossFromNetYen", () => {
