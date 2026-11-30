@@ -126,6 +126,27 @@ describe("buildSideFireTrajectories", () => {
   it("returns an empty list for no incomes", () => {
     expect(buildSideFireTrajectories({ portfolio, baseParams })).toEqual([]);
   });
+
+  it("tolerates baseParams without postFireExtraExpense", () => {
+    const { postFireExtraExpense, ...rest } = baseParams;
+    const [trajectory] = buildSideFireTrajectories({
+      portfolio,
+      baseParams: rest,
+      annualIncomesYen: [3000000],
+    });
+    expect(trajectory.yearly.length).toBeGreaterThan(0);
+  });
+
+  it("returns an empty trajectory when the simulation period is empty", () => {
+    const [trajectory] = buildSideFireTrajectories({
+      portfolio,
+      baseParams: { ...baseParams, currentAge: 101 },
+      annualIncomesYen: [3000000],
+    });
+    expect(trajectory.yearly).toEqual([]);
+    expect(trajectory.depletedAge).toBeNull();
+    expect(trajectory.finalAssetsYen).toBe(0);
+  });
 });
 
 describe("buildFireProgress", () => {
