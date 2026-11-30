@@ -121,6 +121,25 @@ describe("useCashFlowViewModel", () => {
     expect(vm.drill.value.totalYen).toBe(3000);
   });
 
+  it("jumpToDetail remembers the monthly context and backToMonthly restores it", () => {
+    const vm = useCashFlowViewModel();
+    vm.selectedMonth.value = "2025-01";
+    vm.jumpToDetail({ month: "2025-01", largeCategory: "食費" }, 432);
+    expect(vm.activeTab.value).toBe("detail");
+    expect(vm.detailReturn.value).toEqual({ month: "2025-01", scrollY: 432 });
+    vm.selectedMonth.value = "2025-02";
+    const scrollY = vm.backToMonthly();
+    expect(vm.activeTab.value).toBe("monthly");
+    expect(vm.selectedMonth.value).toBe("2025-01");
+    expect(scrollY).toBe(432);
+  });
+
+  it("backToMonthly without a jump returns null scroll", () => {
+    const vm = useCashFlowViewModel();
+    expect(vm.backToMonthly()).toBeNull();
+    expect(vm.activeTab.value).toBe("monthly");
+  });
+
   it("builds the baseline profile and the month comparison", () => {
     const vm = useCashFlowViewModel();
     expect(vm.baselineProfile.value).toHaveProperty("averages");
