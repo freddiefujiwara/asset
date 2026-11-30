@@ -39,6 +39,7 @@ export function normalizeIncomeRows(payload) {
       const payment = toAmount(row?.payment);
       const withholdingTax = toAmount(row?.withholding_tax);
       const socialInsurance = toAmount(row?.social_insurance);
+      const residentTax = toAmount(row?.resident_tax);
       const cashOut = cashOutByYear.get(year);
       return {
         year,
@@ -50,13 +51,16 @@ export function normalizeIncomeRows(payload) {
         socialInsurance,
         lifeInsuranceDeduction: toAmount(row?.life_insurance_deduction),
         housingLoanDeduction: toAmount(row?.housing_loan_deduction),
-        // 手取り: 源泉徴収票ベースの近似（支払金額 − 社会保険料等
-        // − 源泉徴収税額）。住民税は票に含まれないため差し引かない。
-        net: payment - socialInsurance - withholdingTax,
+        // 住民税は源泉徴収票に含まれないため、シートの resident_tax
+        // 列（前年の所得から推計した、その年に天引きされた額。推計の
+        // ない年は 0）を差し引く。
+        residentTax,
+        // 手取り: 支払金額 − 社会保険料等 − 源泉徴収税額 − 住民税。
+        net: payment - socialInsurance - withholdingTax - residentTax,
         cashOut: cashOut ? cashOut.amount : null,
         cashOutMonths: cashOut ? cashOut.months : 0,
         // 手取り−支出（その年に回せた額の目安）。支出の集計がある年のみ。
-        netMinusCashOut: cashOut ? payment - socialInsurance - withholdingTax - cashOut.amount : null,
+        netMinusCashOut: cashOut ? payment - socialInsurance - withholdingTax - residentTax - cashOut.amount : null,
         payer: String(row?.payer ?? ""),
         note: String(row?.note ?? ""),
       };
