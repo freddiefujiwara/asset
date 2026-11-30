@@ -747,8 +747,11 @@ export function generateGrowthTable(params) {
 /**
  * Generate annual simulation data for a representative scenario until age 100.
  */
-export function generateAnnualSimulation(params) {
-  const { monthlyData, fireReachedMonth } = performFireSimulation(params, { recordMonthly: true });
+export function generateAnnualSimulation(params, options = {}) {
+  const { monthlyData, fireReachedMonth } = performFireSimulation(params, {
+    recordMonthly: true,
+    ...options,
+  });
   const yearlySummaries = [];
   for (let y = 0; y < Math.ceil(monthlyData.length / 12); y++) {
     const startIdx = y * 12;
