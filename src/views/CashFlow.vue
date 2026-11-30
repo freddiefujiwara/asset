@@ -29,6 +29,7 @@ const {
   hasActiveFilters,
   kpis,
   monthlyData,
+  recentMonthlyData,
   categoryPieData,
   pastAverages,
   uniqueMonths,
@@ -159,7 +160,7 @@ const {
       </article>
     </div>
 
-    <CashFlowBarChart :data="monthlyData" :show-net="!hasActiveFilters" :averages="pastAverages" />
+    <CashFlowBarChart :data="recentMonthlyData" :show-net="!hasActiveFilters" :averages="pastAverages" />
 
     <div class="chart-grid">
       <PieChart
