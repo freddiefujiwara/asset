@@ -21,7 +21,8 @@ import { fireDate, formatMonths } from "@/features/fireSimulator/formatters";
 import { estimateGrossFromNetYen } from "@/domain/grossIncome";
 
 /**
- * FIRE進捗画面のビューモデル。
+ * FIRE進捗のビューモデル。進捗本体は FIRE計算画面（/fire）、
+ * 推移グラフと推移テーブルはバランスシート画面で使う。
  * 前提（利回り・生活費・収入・ローン等）はFIRE計算画面と共有の
  * fireSimulator ストアの既定値を使い、入力は持たない。
  */
