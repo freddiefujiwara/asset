@@ -25,7 +25,18 @@ const yMax = computed(() => {
   return Math.max(5000000, Math.ceil(maxPayment / 5000000) * 5000000);
 });
 
-const y = (value) => PADDING.top + (1 - value / yMax.value) * INNER_HEIGHT;
+// 手取り−支出がマイナスの年は下向きの棒で描くため、縦軸の下側にも
+// 500万円単位の値域を用意する（マイナスが無ければ下限は0のまま）。
+const yMin = computed(() => {
+  const minNet = Math.min(
+    ...props.rows.map((row) => row.netMinusCashOut ?? 0),
+    0,
+  );
+  return minNet < 0 ? Math.floor(minNet / 5000000) * 5000000 : 0;
+});
+
+const y = (value) =>
+  PADDING.top + (1 - (value - yMin.value) / (yMax.value - yMin.value)) * INNER_HEIGHT;
 
 const slotWidth = computed(() => INNER_WIDTH / Math.max(1, props.rows.length));
 // 支払金額と手取り−支出の2本を並べるため、棒は細めにして間隔を空ける。
@@ -44,19 +55,20 @@ const bars = computed(() =>
 );
 
 // 手取り−支出の棒。支出の集計がある年だけ描く。
+// マイナスの年は0の線から下向きに伸ばす。
 const netBars = computed(() =>
   props.rows
-    .map((row, index) =>
-      row.netMinusCashOut == null
-        ? null
-        : {
-            year: row.year,
-            x: centerX(index) + BAR_GAP / 2,
-            y: y(row.netMinusCashOut),
-            width: barWidth.value,
-            height: y(0) - y(row.netMinusCashOut),
-          },
-    )
+    .map((row, index) => {
+      if (row.netMinusCashOut == null) return null;
+      const value = row.netMinusCashOut;
+      return {
+        year: row.year,
+        x: centerX(index) + BAR_GAP / 2,
+        y: value >= 0 ? y(value) : y(0),
+        width: barWidth.value,
+        height: Math.abs(y(0) - y(value)),
+      };
+    })
     .filter((bar) => bar !== null),
 );
 
@@ -80,8 +92,7 @@ const formatManYen = (value) => `${Math.round(value / 10000).toLocaleString("ja-
 
 const yTicks = computed(() => {
   const ticks = [];
-  for (let i = 0; i <= 4; i++) {
-    const value = (yMax.value * i) / 4;
+  for (let value = yMin.value; value <= yMax.value; value += 5000000) {
     ticks.push({ value, label: formatManYen(value), y: y(value) });
   }
   return ticks;
@@ -104,7 +115,7 @@ const yTicks = computed(() => {
           :y1="tick.y"
           :y2="tick.y"
           stroke="var(--border)"
-          stroke-width="0.5"
+          :stroke-width="tick.value === 0 ? 1.5 : 0.5"
         />
         <text
           :x="PADDING.left - 8"
