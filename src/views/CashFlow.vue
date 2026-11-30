@@ -6,6 +6,7 @@ import CashFlowBarChart from "@/components/CashFlowBarChart.vue";
 import CashFlowTable from "@/components/CashFlowTable.vue";
 import CompositionBar from "@/components/CompositionBar.vue";
 import DeviationBars from "@/components/DeviationBars.vue";
+import DrillPanel from "@/components/DrillPanel.vue";
 import FaceBars from "@/components/FaceBars.vue";
 import IncomeChart from "@/components/IncomeChart.vue";
 import MonthStrip from "@/components/MonthStrip.vue";
@@ -57,6 +58,9 @@ const {
   baselineProfile,
   monthComparison,
   openDetail,
+  drill,
+  openDrill,
+  closeDrill,
 } = useCashFlowViewModel();
 
 const signedYen = (yen) => `${yen > 0 ? "+" : ""}${formatYen(yen)}`;
@@ -152,11 +156,20 @@ const hasDeviation = computed(() =>
       <FaceBars
         :faces="baselineProfile.fixedFaces.slice(0, 10)"
         :months-count="baselineProfile.months.length"
-        @select="(face) => openDetail({ largeCategory: face.large, smallCategory: face.small })"
+        @select="(face) => openDrill({ anchor: 'baseline', largeCategory: face.large, smallCategory: face.small })"
       />
 
       <h4 class="sub-title">年間のリズム（月ごとの一番大きな支出）</h4>
       <RhythmStrip :rhythm="baselineProfile.rhythm" @select="(month) => (selectedMonth = month)" />
+
+      <DrillPanel
+        v-if="drill?.anchor === 'baseline'"
+        :title="`${drill.largeCategory}${drill.smallCategory ? `/${drill.smallCategory}` : ''} の明細（直近12か月）`"
+        :entries="drill.entries"
+        :total-yen="drill.totalYen"
+        @close="closeDrill"
+        @open-detail="openDetail({ month: drill.month, largeCategory: drill.largeCategory, smallCategory: drill.smallCategory })"
+      />
     </div>
 
     <CashFlowBarChart :data="recentMonthlyData" :show-net="true" :averages="pastAverages" />
@@ -194,9 +207,19 @@ const hasDeviation = computed(() =>
       <DeviationBars
         v-if="hasDeviation"
         :categories="(monthComparison?.categories ?? []).slice(0, 10)"
-        @select="(category) => openDetail({ month: selectedMonth, largeCategory: category.label })"
+        @select="(category) => openDrill({ anchor: 'diff', month: selectedMonth, largeCategory: category.label, averageYen: category.averageYen })"
       />
       <p v-else class="meta">いつもとの差があるカテゴリはありませんでした。</p>
+
+      <DrillPanel
+        v-if="drill?.anchor === 'diff'"
+        :title="`${monthLabel(drill.month)} ${drill.largeCategory} の明細`"
+        :entries="drill.entries"
+        :total-yen="drill.totalYen"
+        :average-yen="drill.averageYen"
+        @close="closeDrill"
+        @open-detail="openDetail({ month: drill.month, largeCategory: drill.largeCategory, smallCategory: drill.smallCategory })"
+      />
 
       <div v-if="monthComparison?.special.items.length" class="review-special">
         <h4>
