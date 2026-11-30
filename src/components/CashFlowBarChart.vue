@@ -34,7 +34,7 @@ const {
 
 <template>
   <div class="chart-card">
-    <h3 class="section-title">月次収支推移</h3>
+    <h3 class="section-title">月次収支推移（直近12か月）</h3>
     <div
       ref="chartContainerRef"
       class="chart-container cash-flow-chart-container"

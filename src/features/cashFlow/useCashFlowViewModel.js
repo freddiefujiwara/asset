@@ -75,6 +75,8 @@ export function useCashFlowViewModel() {
 
   const kpis = computed(() => getKPIs(filteredCashFlow.value));
   const monthlyData = computed(() => aggregateByMonth(hasActiveFilters.value ? filteredCashFlow.value : cashFlowRaw.value, { includeNet: !hasActiveFilters.value }));
+  // 月次収支推移グラフは直近12か月だけを表示する（全期間だと潰れて読めないため）。
+  const recentMonthlyData = computed(() => monthlyData.value.slice(-12));
   const categoryPieData = computed(() => aggregateByCategory(filteredCashFlow.value, {
     averageMonths: PAST_MONTH_LOOKBACK_COUNT,
     excludeCurrentMonth: true,
@@ -172,6 +174,7 @@ export function useCashFlowViewModel() {
     showReviewCategory,
     kpis,
     monthlyData,
+    recentMonthlyData,
     categoryPieData,
     pastAverages,
     uniqueMonths,

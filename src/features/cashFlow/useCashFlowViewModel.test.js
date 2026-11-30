@@ -27,6 +27,22 @@ describe("useCashFlowViewModel", () => {
     expect(vm.kpis.value).toHaveProperty("income");
   });
 
+  it("limits the chart data to the most recent 12 months", () => {
+    const cashFlow = [];
+    for (let i = 0; i < 15; i++) {
+      const month = String(i + 1).padStart(2, "0");
+      const year = i < 12 ? "2024" : "2025";
+      const m = i < 12 ? month : String(i - 11).padStart(2, "0");
+      cashFlow.push({ date: `${year}-${m}-15`, amount: 1000, isTransfer: false, category: "給与", name: "x" });
+    }
+    dataRef.value = { cashFlow };
+    const vm = useCashFlowViewModel();
+    expect(vm.monthlyData.value).toHaveLength(15);
+    expect(vm.recentMonthlyData.value).toHaveLength(12);
+    expect(vm.recentMonthlyData.value[0].month).toBe("2024-04");
+    expect(vm.recentMonthlyData.value[11].month).toBe("2025-03");
+  });
+
   it("handles category select and mfcf export", () => {
     const vm = useCashFlowViewModel();
     vm.handleCategorySelect("生活/食費");
