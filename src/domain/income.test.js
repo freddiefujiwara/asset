@@ -49,10 +49,10 @@ describe("normalizeIncomeRows", () => {
           payer: "楽天グループ株式会社",
           note: "メモ",
         },
-        { year: 2010, payment: 6582285 },
+        { year: 2013, payment: 7722998 },
       ],
     });
-    expect(rows.map((row) => row.year)).toEqual([2010, 2025]);
+    expect(rows.map((row) => row.year)).toEqual([2013, 2025]);
     expect(rows[1]).toEqual({
       year: 2025,
       yearLabel: "令和7年",
@@ -95,10 +95,17 @@ describe("normalizeIncomeRows", () => {
 
   it("derives net as payment minus social insurance, withholding tax and resident tax", () => {
     const [row] = normalizeIncomeRows({
-      income: [{ year: 2010, payment: 6582285, social_insurance: 817839, withholding_tax: 8200, resident_tax: 300000 }],
+      income: [{ year: 2020, payment: 6582285, social_insurance: 817839, withholding_tax: 8200, resident_tax: 300000 }],
     });
     expect(row.residentTax).toBe(300000);
     expect(row.net).toBe(5456246);
+  });
+
+  it("drops rows before 2013, whose cash-out data is missing or partial", () => {
+    const rows = normalizeIncomeRows({
+      income: [{ year: 2010 }, { year: 2011 }, { year: 2012 }, { year: 2013 }],
+    });
+    expect(rows.map((row) => row.year)).toEqual([2013]);
   });
 
   it("drops rows without a valid year and tolerates null rows", () => {
