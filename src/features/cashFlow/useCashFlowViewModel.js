@@ -11,6 +11,8 @@ import {
   getRecentAverages,
   buildCashFlowReview,
   summarizeReviewConclusion,
+  buildBaselineProfile,
+  buildMonthComparison,
 } from "@/domain/cashFlow";
 import { getPast12MonthSummary } from "@/domain/fire";
 import { shiftMonthKey } from "@/domain/home";
@@ -91,16 +93,36 @@ export function useCashFlowViewModel() {
   const monthlyConclusion = computed(() => summarizeReviewConclusion(reviewList.value));
 
   /**
-   * Jump from the review list to the month's detail rows for one category.
+   * 掘る（役割2）: 「いつも」や「差」の行から、明細タブを該当の
+   * 月・カテゴリで開く。月や小カテゴリは省略できる。
    */
-  const showReviewCategory = (largeCategory) => {
-    monthFilter.value = reviewList.value.month;
+  const openDetail = ({ month = "", largeCategory = "", smallCategory = "" } = {}) => {
+    monthFilter.value = month;
     typeFilter.value = "";
     largeCategoryFilter.value = largeCategory;
-    smallCategoryFilter.value = "";
+    smallCategoryFilter.value = smallCategory;
     searchFilter.value = "";
     activeTab.value = "detail";
   };
+
+  /**
+   * Jump from the review list to the month's detail rows for one category.
+   */
+  const showReviewCategory = (largeCategory) => {
+    openDetail({ month: reviewList.value.month, largeCategory });
+  };
+
+  // 0: 「いつも」の姿。窓は当月を除く直近12か月（フィルターの影響を受けないよう
+  // 月次集計は生明細から作り直す）。
+  const baselineProfile = computed(() =>
+    buildBaselineProfile(cashFlowRaw.value, aggregateByMonth(cashFlowRaw.value)),
+  );
+  // 1: 選んだ月と「いつも」の差。
+  const monthComparison = computed(() =>
+    selectedMonth.value
+      ? buildMonthComparison(cashFlowRaw.value, selectedMonth.value, baselineProfile.value)
+      : null,
+  );
 
   // 月次タブの数字は、フィルターではなく「選んだ月」で固定する。
   const monthRows = computed(() =>
@@ -219,5 +241,8 @@ export function useCashFlowViewModel() {
     selectedMonth,
     monthKpis,
     monthlyConclusion,
+    baselineProfile,
+    monthComparison,
+    openDetail,
   };
 }
