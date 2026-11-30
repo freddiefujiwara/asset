@@ -227,7 +227,7 @@ const signedClass = (value) => (value > 0 ? "is-positive" : value < 0 ? "is-nega
           <template v-else>・現在の前提では見込みが立ちません</template>
         </template>
       </p>
-      <p class="meta"><RouterLink to="/progress">FIRE進捗の詳細を見る</RouterLink></p>
+      <p class="meta"><RouterLink to="/fire">FIRE進捗の詳細を見る</RouterLink></p>
     </section>
   </section>
 </template>

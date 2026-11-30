@@ -7,7 +7,6 @@ import Home from "./views/Home.vue";
 import BalanceSheet from "./views/BalanceSheet.vue";
 import CashFlow from "./views/CashFlow.vue";
 import FireSimulator from "./views/FireSimulator.vue";
-import FireProgress from "./views/FireProgress.vue";
 import "./style.css";
 
 const router = createRouter({
@@ -18,7 +17,6 @@ const router = createRouter({
     { path: "/balance-sheet", component: BalanceSheet },
     { path: "/holdings", redirect: "/balance-sheet" },
     { path: "/cash-flow", component: CashFlow },
-    { path: "/progress", component: FireProgress },
     { path: "/fire", component: FireSimulator },
     { path: "/:pathMatch(.*)*", redirect: "/" },
   ],
