@@ -1,4 +1,4 @@
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { usePortfolioData } from "@/composables/usePortfolioData";
 import {
   filterCashFlow,
@@ -46,6 +46,12 @@ export function useCashFlowViewModel() {
   const sortKey = ref("date");
   const sortOrder = ref("desc");
 
+  // 画面の役割を「月次（月の収支の確認）」「明細（明細の検索）」
+  // 「年次（収入の推移）」の3タブに分ける。
+  const activeTab = ref("monthly");
+  // 月次タブで表示する月。データが来たら最新の明細がある月に合わせる。
+  const selectedMonth = ref("");
+
   // 画面の対象は、最新の明細がある月を基準に直近12か月分だけにする
   // （全期間分は明細一覧もグラフも重く、古い月の確認は不要なため）。
   // ストアのデータ自体は全期間のままで、FIRE計算など他画面には影響しない。
@@ -91,16 +97,35 @@ export function useCashFlowViewModel() {
     largeCategoryFilter.value = largeCategory;
     smallCategoryFilter.value = "";
     searchFilter.value = "";
+    activeTab.value = "detail";
+  };
+
+  // 月次タブの数字は、フィルターではなく「選んだ月」で固定する。
+  const monthRows = computed(() =>
+    selectedMonth.value
+      ? cashFlowRaw.value.filter((row) => String(row?.date ?? "").slice(0, 7) === selectedMonth.value)
+      : [],
+  );
+  const monthKpis = computed(() => getKPIs(monthRows.value));
+  const monthCategoryPieData = computed(() => aggregateByCategory(monthRows.value));
+
+  /**
+   * Jump from the monthly pie chart to the detail rows of that category.
+   */
+  const openDetailForCategory = (label) => {
+    const [large, small = ""] = label.split("/");
+    monthFilter.value = selectedMonth.value;
+    typeFilter.value = "";
+    largeCategoryFilter.value = large;
+    smallCategoryFilter.value = small;
+    searchFilter.value = "";
+    activeTab.value = "detail";
   };
 
   const kpis = computed(() => getKPIs(filteredCashFlow.value));
   const monthlyData = computed(() => aggregateByMonth(hasActiveFilters.value ? filteredCashFlow.value : cashFlowRaw.value, { includeNet: !hasActiveFilters.value }));
   // 月次収支推移グラフは直近12か月だけを表示する（全期間だと潰れて読めないため）。
   const recentMonthlyData = computed(() => monthlyData.value.slice(-12));
-  const categoryPieData = computed(() => aggregateByCategory(filteredCashFlow.value, {
-    averageMonths: PAST_MONTH_LOOKBACK_COUNT,
-    excludeCurrentMonth: true,
-  }));
 
   const showPastAverage = computed(() => !monthFilter.value);
   const pastAverages = computed(() => {
@@ -112,6 +137,16 @@ export function useCashFlowViewModel() {
   });
 
   const uniqueMonths = computed(() => getUniqueMonths(cashFlowRaw.value));
+  // 月次タブの初期表示は、最新の明細がある月にする。
+  watch(
+    uniqueMonths,
+    (months) => {
+      if (!selectedMonth.value && months.length) {
+        selectedMonth.value = months[0];
+      }
+    },
+    { immediate: true },
+  );
   const copyTargetMonths = computed(() => uniqueMonths.value.slice(0, MAX_COPY_TARGET_MONTHS));
   const uniqueLargeCategories = computed(() => getUniqueLargeCategories(cashFlowRaw.value));
   const uniqueSmallCategories = computed(() => getUniqueSmallCategories(cashFlowRaw.value, largeCategoryFilter.value));
@@ -122,20 +157,6 @@ export function useCashFlowViewModel() {
   const handleSort = ({ key, order }) => {
     sortKey.value = key;
     sortOrder.value = order;
-  };
-
-  /**
-   * Toggle category filters from pie chart label.
-   */
-  const handleCategorySelect = (label) => {
-    const [large, small = ""] = label.split("/");
-    if (largeCategoryFilter.value === large && smallCategoryFilter.value === small) {
-      largeCategoryFilter.value = "";
-      smallCategoryFilter.value = "";
-    } else {
-      largeCategoryFilter.value = large;
-      smallCategoryFilter.value = small;
-    }
   };
 
   /**
@@ -195,18 +216,21 @@ export function useCashFlowViewModel() {
     kpis,
     monthlyData,
     recentMonthlyData,
-    categoryPieData,
     pastAverages,
     uniqueMonths,
     copyTargetMonths,
     uniqueLargeCategories,
     uniqueSmallCategories,
     handleSort,
-    handleCategorySelect,
     getMonthlyMfcfJson,
     getPast12MonthSummaryJson,
     resetFilters,
     incomeRows,
     incomeLoading,
+    activeTab,
+    selectedMonth,
+    monthKpis,
+    monthCategoryPieData,
+    openDetailForCategory,
   };
 }
