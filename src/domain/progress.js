@@ -542,7 +542,7 @@ export function buildAssetGoalTrend(snapshots, { baseParams } = {}) {
  * 見込みは、両目標の到達月（遅い方）＋24か月で打ち切り、どちらも見込みが
  * 立たない場合は開始から360か月（30年）までとする。
  */
-export function buildGoalChartData({ snapshots, assetGoals, fullRequiredAssetsYen }) {
+export function buildGoalChartData({ snapshots, assetGoals, fullRequiredAssetsYen, sideRequiredAssetsYen }) {
   const rows = sortedSnapshotRows(snapshots);
   const actualTotal = rows.map((row) => ({
     month: row.month,
@@ -575,6 +575,7 @@ export function buildGoalChartData({ snapshots, assetGoals, fullRequiredAssetsYe
   return {
     goalYen: ASSET_GOAL_YEN,
     fullRequiredAssetsYen: fullRequiredAssetsYen ?? null,
+    sideRequiredAssetsYen: sideRequiredAssetsYen ?? null,
     actualTotal,
     actualNet,
     projectedTotal,

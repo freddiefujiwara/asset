@@ -619,9 +619,11 @@ describe("buildGoalChartData", () => {
       snapshots,
       assetGoals,
       fullRequiredAssetsYen: 120000000,
+      sideRequiredAssetsYen: 60000000,
     });
     expect(chart.goalYen).toBe(100000000);
     expect(chart.fullRequiredAssetsYen).toBe(120000000);
+    expect(chart.sideRequiredAssetsYen).toBe(60000000);
     expect(chart.actualTotal).toEqual([
       { month: "2026-10", value: 77000000 },
       { month: "2026-11", value: 80000000 },
@@ -647,6 +649,7 @@ describe("buildGoalChartData", () => {
     const chart = buildGoalChartData({ snapshots: [], assetGoals, fullRequiredAssetsYen: null });
     expect(chart.projectedTotal).toHaveLength(361);
     expect(chart.fullRequiredAssetsYen).toBeNull();
+    expect(chart.sideRequiredAssetsYen).toBeNull();
     expect(chart.actualTotal).toEqual([]);
   });
 
