@@ -166,12 +166,13 @@ export function useFireProgressViewModel() {
     }),
   );
 
-  // 3目標を1つのグラフで見るための系列（実績＋見込み＋目標ライン）。
+  // 目標を1つのグラフで見るための系列（実績＋見込み＋目標ライン）。
   const goalChart = computed(() =>
     buildGoalChartData({
       snapshots: data.value?.snapshots ?? [],
       assetGoals: assetGoals.value,
       fullRequiredAssetsYen: progress.value?.full?.requiredAssetsYen ?? null,
+      sideRequiredAssetsYen: progress.value?.side?.requiredAssetsYen ?? null,
     }),
   );
 
