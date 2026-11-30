@@ -94,12 +94,18 @@ describe("useFireSimulatorViewModel", () => {
       "side-2000000",
       "side-1000000",
     ]);
+    expect(vm.annualChartTabs.value[0].label).toBe("フルFIRE");
+    expect(vm.annualChartTabs.value[1].label).toMatch(/^サイドFIRE400万（/);
+    expect(vm.selectedSideFire.value).toBeNull();
     expect(vm.displayedAnnualData.value).toBe(vm.annualSimulationData.value);
 
     vm.annualChartTab.value = "side-4000000";
+    expect(vm.selectedSideFire.value?.annualIncomeYen).toBe(4000000);
     expect(vm.displayedAnnualData.value).not.toBe(vm.annualSimulationData.value);
     expect(vm.displayedAnnualData.value.length).toBeGreaterThan(0);
     expect(vm.displayedAnnotations.value.find((a) => a.label === "FIRE達成")).toBeUndefined();
+    // コピーする表も表示中のタブに連動する。
+    expect(vm.copyAnnualTable()).toContain("\"age\": 40");
   });
 
 });

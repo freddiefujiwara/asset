@@ -102,34 +102,41 @@ export function useFireSimulatorViewModel() {
       : [],
   );
 
-  // 年齢別収支・資産推移グラフのタブ切り替え。通常のシミュレーションと、
-  // サイドFIRE（今すぐ切り替え）の収入別を同じグラフで比べる。
+  // 年齢別収支・資産推移グラフのタブ切り替え。フルFIRE（通常）と、
+  // サイドFIREの収入別を同じグラフで比べる。サイドFIRE側は「今すぐ」ではなく、
+  // その収入で切り替えられる年齢まで通常勤務を続けた場合の推移。
   const sideFireAnnualSimulations = computed(() =>
     data.value
       ? buildSideFireAnnualSimulations({
-          portfolio: data.value,
-          baseParams: baseParams.value,
+          simulationParams: simulationParams.value,
           annualIncomesYen: SIDE_FIRE_SCENARIO_INCOMES_YEN,
         })
       : [],
   );
 
   const annualChartTabs = computed(() => [
-    { id: "default", label: "通常" },
+    { id: "default", label: "フルFIRE" },
     ...sideFireAnnualSimulations.value.map((simulation) => ({
       id: `side-${simulation.annualIncomeYen}`,
-      label: `手取り${Math.round(simulation.annualIncomeYen / 10000)}万円`,
+      label:
+        simulation.switchAge != null
+          ? `サイドFIRE${Math.round(simulation.annualIncomeYen / 10000)}万（${simulation.switchAge}歳〜）`
+          : `サイドFIRE${Math.round(simulation.annualIncomeYen / 10000)}万（見込みなし）`,
       annualIncomeYen: simulation.annualIncomeYen,
     })),
   ]);
   const annualChartTab = ref("default");
 
-  const displayedAnnualData = computed(() => {
-    const selected = sideFireAnnualSimulations.value.find(
-      (simulation) => `side-${simulation.annualIncomeYen}` === annualChartTab.value,
-    );
-    return selected ? selected.annualData : annualSimulationData.value;
-  });
+  const selectedSideFire = computed(
+    () =>
+      sideFireAnnualSimulations.value.find(
+        (simulation) => `side-${simulation.annualIncomeYen}` === annualChartTab.value,
+      ) ?? null,
+  );
+
+  const displayedAnnualData = computed(() =>
+    selectedSideFire.value ? selectedSideFire.value.annualData : annualSimulationData.value,
+  );
 
   const fireAchievementMonth = computed(() => growthData.value.fireReachedMonth);
   const fireAchievementAge = computed(() => Math.floor(currentAge.value + fireAchievementMonth.value / 12));
@@ -168,11 +175,15 @@ export function useFireSimulatorViewModel() {
   });
 
   // サイドFIREのタブでは「FIRE達成」の節目が意味を持たないため除く。
-  const displayedAnnotations = computed(() =>
-    annualChartTab.value === "default"
-      ? chartAnnotations.value
-      : chartAnnotations.value.filter((annotation) => annotation.label !== "FIRE達成"),
-  );
+  // サイドFIREのタブでは「FIRE達成」の代わりに、切り替え年齢の節目を出す。
+  const displayedAnnotations = computed(() => {
+    if (annualChartTab.value === "default") return chartAnnotations.value;
+    const list = chartAnnotations.value.filter((annotation) => annotation.label !== "FIRE達成");
+    if (selectedSideFire.value?.switchAge != null) {
+      list.unshift({ age: selectedSideFire.value.switchAge, label: "サイドFIRE開始" });
+    }
+    return list;
+  });
 
   const daughterBreakdown = computed(() => calculateDaughterAssetsBreakdown(data.value));
 
@@ -228,7 +239,7 @@ export function useFireSimulatorViewModel() {
       2,
     );
 
-  const copyAnnualTable = () => JSON.stringify(buildAnnualTableJson(annualSimulationData.value), null, 2);
+  const copyAnnualTable = () => JSON.stringify(buildAnnualTableJson(displayedAnnualData.value), null, 2);
 
   return {
     loading,
@@ -273,6 +284,7 @@ export function useFireSimulatorViewModel() {
     annualSimulationData,
     annualChartTabs,
     annualChartTab,
+    selectedSideFire,
     displayedAnnualData,
     displayedAnnotations,
     sideFireTrajectories,
