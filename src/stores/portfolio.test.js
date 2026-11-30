@@ -805,6 +805,25 @@ describe("portfolio store owner session lifecycle", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("fetchIncome exposes incomeLoading while the request is in flight", async () => {
+    globalThis.localStorage.getItem.mockReturnValue("token-123");
+    let resolveFetch;
+    const fetchMock = vi.fn().mockReturnValue(
+      new Promise((resolve) => {
+        resolveFetch = resolve;
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const store = usePortfolioStore();
+    expect(store.incomeLoading).toBe(false);
+    const pending = store.fetchIncome();
+    expect(store.incomeLoading).toBe(true);
+    resolveFetch(successResponse({ income: [{ year: 2025, payment: 100 }] }));
+    await pending;
+    expect(store.incomeLoading).toBe(false);
+  });
+
   it("fetchIncome returns normalized rows for a share token", async () => {
     globalThis.sessionStorage.setItem("asset-share-token", "share-xyz");
     try {
