@@ -221,26 +221,33 @@ export function buildSideFireTrajectories({
 }
 
 /**
- * サイドFIREの収入別の年齢別収支・資産推移。推移グラフと同じ前提で、
- * 年齢別収支・資産推移グラフ（FireSimulationChart）と同じ形の
- * 年次データを収入ごとに返す。
+ * サイドFIREの収入別の年齢別収支・資産推移。通常のシミュレーション引数を
+ * そのまま使い、継続収入を FIRE 後の追加支出から差し引いた前提で
+ * エンジンに到達月を探索させる。つまり「今すぐ切り替え」ではなく、
+ * その収入でサイドFIREできる年齢まで通常勤務を続けた場合の推移。
+ * switchAge はサイドFIREへ切り替えられる年齢（到達不能なら null）。
  */
 export function buildSideFireAnnualSimulations({
-  portfolio,
-  baseParams,
-  universityFundYen = getUniversityFundYen(),
+  simulationParams,
   annualIncomesYen = [],
 }) {
-  const fireTargetAssetsYen = computeFireTargetAssetsYen(portfolio, universityFundYen);
-  const firePortfolio = calculateFirePortfolio(portfolio);
-  const riskAssetsYen = Math.min(firePortfolio.riskAssetsYen, fireTargetAssetsYen);
-  return annualIncomesYen.map((annualIncomeYen) => ({
-    annualIncomeYen,
-    annualData: generateAnnualSimulation(
-      buildSideFireParams({ baseParams, fireTargetAssetsYen, riskAssetsYen, annualIncomeYen }),
-      { forceFireMonth: 0 },
-    ),
-  }));
+  return annualIncomesYen.map((annualIncomeYen) => {
+    const sideFireMonthlyIncomeYen = Math.round(annualIncomeYen / 12);
+    const params = {
+      ...simulationParams,
+      postFireExtraExpense:
+        Number(simulationParams?.postFireExtraExpense ?? 0) - sideFireMonthlyIncomeYen,
+    };
+    const { fireReachedMonth } = performFireSimulation(params, {});
+    return {
+      annualIncomeYen,
+      switchAge:
+        fireReachedMonth >= 0
+          ? Math.floor(simulationParams.currentAge + fireReachedMonth / 12)
+          : null,
+      annualData: generateAnnualSimulation(params),
+    };
+  });
 }
 
 export function buildFireProgress({
