@@ -99,6 +99,16 @@ describe("buildBaselineProfile", () => {
     ]);
   });
 
+  it("金額の無い明細は0として扱う（顔ぶれ・リズムに金額を足さない）", () => {
+    const rows = [entry("2026-11-05", undefined, "住宅/ローン返済")];
+    const profile = buildBaselineProfile(rows, monthlyData, NOW);
+    expect(profile.fixedFaces).toEqual([
+      { label: "住宅/ローン返済", large: "住宅", small: "ローン返済", monthlyAvgYen: 0, activeMonths: 1 },
+    ]);
+    const november = profile.rhythm.find((row) => row.month === "2026-11");
+    expect(november.items[0].amountYen).toBe(0);
+  });
+
   it("年間のリズムは月ごとの大きな支出トップ2（除外と振替は含めない）", () => {
     const profile = buildBaselineProfile(cashFlow, monthlyData, NOW);
     const march = profile.rhythm.find((row) => row.month === "2026-03");
