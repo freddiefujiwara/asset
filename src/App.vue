@@ -19,6 +19,7 @@ const {
   idToken,
   togglePrivacy,
   toggleTheme,
+  refreshData,
   logout,
 } = useAppShellViewModel();
 </script>
@@ -40,6 +41,15 @@ const {
           </span>
         </nav>
         <div class="header-buttons">
+          <button
+            v-if="portfolioStore.data"
+            class="theme-toggle"
+            type="button"
+            :disabled="portfolioStore.loading"
+            @click="refreshData"
+          >
+            {{ portfolioStore.loading ? "更新中…" : "更新" }}
+          </button>
           <button v-if="!portfolioStore.shareMode" class="theme-toggle" type="button" @click="togglePrivacy">
             {{ privacyLabel }}
           </button>
