@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from "vue";
+import { computed, nextTick } from "vue";
 import { formatYen } from "@/domain/format";
 import CopyButton from "@/components/CopyButton.vue";
 import CashFlowBarChart from "@/components/CashFlowBarChart.vue";
@@ -61,7 +61,23 @@ const {
   drill,
   openDrill,
   closeDrill,
+  detailReturn,
+  jumpToDetail,
+  backToMonthly,
 } = useCashFlowViewModel();
+
+// 明細へ飛ぶときは帰り先（月次の月とスクロール位置）を残し、
+// 「月次に戻る」で見ていた場所へそのまま戻れるようにする。
+const jump = (params) => jumpToDetail(params, window.scrollY);
+const back = async () => {
+  const y = backToMonthly();
+  await nextTick();
+  if (y !== null) window.scrollTo({ top: y });
+};
+const rhythmTopCategory = (month) => {
+  const row = baselineProfile.value.rhythm.find((r) => r.month === month);
+  return String(row?.items[0]?.category ?? "").split("/")[0];
+};
 
 const signedYen = (yen) => `${yen > 0 ? "+" : ""}${formatYen(yen)}`;
 
@@ -160,7 +176,11 @@ const hasDeviation = computed(() =>
       />
 
       <h4 class="sub-title">年間のリズム（月ごとの一番大きな支出）</h4>
-      <RhythmStrip :rhythm="baselineProfile.rhythm" @select="(month) => (selectedMonth = month)" />
+      <RhythmStrip
+        :rhythm="baselineProfile.rhythm"
+        @select="(month) => (selectedMonth = month)"
+        @jump="(month) => jump({ month, largeCategory: rhythmTopCategory(month) })"
+      />
 
       <DrillPanel
         v-if="drill?.anchor === 'baseline'"
@@ -168,7 +188,7 @@ const hasDeviation = computed(() =>
         :entries="drill.entries"
         :total-yen="drill.totalYen"
         @close="closeDrill"
-        @open-detail="openDetail({ month: drill.month, largeCategory: drill.largeCategory, smallCategory: drill.smallCategory })"
+        @open-detail="jump({ month: drill.month, largeCategory: drill.largeCategory, smallCategory: drill.smallCategory })"
       />
     </div>
 
@@ -218,7 +238,7 @@ const hasDeviation = computed(() =>
         :total-yen="drill.totalYen"
         :average-yen="drill.averageYen"
         @close="closeDrill"
-        @open-detail="openDetail({ month: drill.month, largeCategory: drill.largeCategory, smallCategory: drill.smallCategory })"
+        @open-detail="jump({ month: drill.month, largeCategory: drill.largeCategory, smallCategory: drill.smallCategory })"
       />
 
       <div v-if="monthComparison?.special.items.length" class="review-special">
@@ -238,6 +258,9 @@ const hasDeviation = computed(() =>
     </template>
 
     <template v-else-if="activeTab === 'detail'">
+    <button v-if="detailReturn" type="button" class="back-to-monthly" @click="back">
+      ← 月次に戻る<template v-if="detailReturn.month">（{{ monthLabel(detailReturn.month) }}を見ていました）</template>
+    </button>
     <div class="filter-section table-wrap">
       <h3 class="section-title">フィルター</h3>
       <div class="filter-grid">
@@ -385,6 +408,20 @@ const hasDeviation = computed(() =>
 .sub-title {
   margin: 18px 0 8px;
   font-size: 0.95rem;
+}
+.back-to-monthly {
+  display: block;
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--accent, #3b82f6);
+  border-radius: 8px;
+  background: var(--surface-elevated);
+  color: var(--accent, #3b82f6);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
 }
 .delta-chip {
   margin: 4px 0 0;
