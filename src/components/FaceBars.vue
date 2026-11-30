@@ -3,7 +3,8 @@ import { computed } from "vue";
 import { formatYen } from "@/domain/format";
 
 /**
- * 固定費の顔ぶれを横バーの長さで見せる。行のクリックで明細へ掘る。
+ * 顔ぶれを「いつもとの差」と同じカード型のバーで見せる。
+ * 行のクリックで明細へ掘る。
  * faces: [{ label, large, small, monthlyAvgYen, activeMonths }]
  */
 const props = defineProps({
@@ -72,15 +73,18 @@ const widthPct = (face) => (max.value ? (face.monthlyAvgYen / max.value) * 100 :
   color: var(--muted);
 }
 .face-track {
+  position: relative;
   display: block;
-  height: 16px;
+  height: 18px;
   border-radius: 5px;
   background: var(--surface-muted, #2a2f3a);
   overflow: hidden;
 }
 .face-fill {
-  display: block;
-  height: 100%;
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
   border-radius: 5px;
 }
 .face-amount {
