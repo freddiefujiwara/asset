@@ -39,6 +39,7 @@ describe("useAppShellViewModel", () => {
     expect(vm.themeLabel.value).toBe("☀️ ライト");
     expect(typeof vm.toggleTheme).toBe("function");
     expect(typeof vm.togglePrivacy).toBe("function");
+    expect(typeof vm.refreshData).toBe("function");
     expect(vm.showLoginGate.value).toBe(true);
   });
 
