@@ -5,6 +5,8 @@ import ExternalLinkIcon from "@/components/ExternalLinkIcon.vue";
 import AssetCategoryCard from "@/components/AssetCategoryCard.vue";
 import AssetTreemap from "@/components/AssetTreemap.vue";
 import PieChart from "@/components/PieChart.vue";
+import GoalProgressChart from "@/components/GoalProgressChart.vue";
+import { useFireProgressViewModel } from "@/features/progress/useFireProgressViewModel";
 import { formatSignedYen, formatYen } from "@/domain/format";
 import { formatSignedPercent, signedClass } from "@/domain/signed";
 import { useBalanceSheetViewModel } from "@/features/balanceSheet/useBalanceSheetViewModel";
@@ -53,6 +55,18 @@ const {
   stockTreemapUrl,
   getMappedAssetStatusJson,
 } = useBalanceSheetViewModel();
+
+const {
+  progress: progressData,
+  sideProgress,
+  goalChart,
+  trendRows,
+  hasAnyTrend,
+  sideDeltaLabel,
+  fullDeltaLabel,
+  totalGoalDeltaLabel,
+  netGoalDeltaLabel,
+} = useFireProgressViewModel();
 </script>
 
 <template>
@@ -101,6 +115,64 @@ const {
       </template>
       <p v-else class="meta">来月から表示されます（月末スナップショットが2か月分たまると表示されます）。</p>
     </section>
+
+    <template v-if="progressData && sideProgress">
+<section class="table-wrap">
+        <h2 class="section-title">推移グラフ</h2>
+        <GoalProgressChart
+          :actual-total="goalChart.actualTotal"
+          :actual-net="goalChart.actualNet"
+          :projected-total="goalChart.projectedTotal"
+          :projected-net="goalChart.projectedNet"
+          :goal-yen="goalChart.goalYen"
+          :full-required-assets-yen="goalChart.fullRequiredAssetsYen"
+          :side-required-assets-yen="goalChart.sideRequiredAssetsYen"
+        />
+        <p class="meta">
+          実績は月次スナップショット、見込みは現在の前提でのシミュレーションです。
+          完全FIRE・サイドFIREの必要資産ラインは、現在の前提で計算した必要資産（固定）です。
+        </p>
+      </section>
+
+<section class="table-wrap">
+        <h2 class="section-title">推移（到達率と到達見込み）</h2>
+        <template v-if="hasAnyTrend">
+          <table>
+            <thead>
+              <tr>
+                <th>月</th><th>FIRE対象資産</th><th>到達率</th>
+                <th>到達見込み（サイドFIRE）</th><th>到達見込み（完全FIRE）</th>
+                <th>到達見込み（金融資産1億円）</th><th>到達見込み（純金融資産1億円）</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in trendRows" :key="row.month">
+                <td>{{ monthLabel(row.month) }}</td>
+                <td class="amount-value">{{ formatYen(row.fireTargetAssetsYen) }}</td>
+                <td>{{ row.progressRate != null ? `${(row.progressRate * 100).toFixed(1)}%` : "—" }}</td>
+                <td>{{ row.sideProjectedLabel }}</td>
+                <td>{{ row.fullProjectedLabel }}</td>
+                <td>{{ row.totalGoalProjectedLabel }}</td>
+                <td>{{ row.netGoalProjectedLabel }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <p v-if="sideDeltaLabel" class="meta">サイドFIRE: {{ sideDeltaLabel }}</p>
+          <p v-if="fullDeltaLabel" class="meta">完全FIRE: {{ fullDeltaLabel }}</p>
+          <p v-if="totalGoalDeltaLabel" class="meta">金融資産1億円: {{ totalGoalDeltaLabel }}</p>
+          <p v-if="netGoalDeltaLabel" class="meta">純金融資産1億円: {{ netGoalDeltaLabel }}</p>
+          <p class="meta">到達率は、必要資産を現在の前提で計算した値で固定して比較しています。</p>
+          <p class="meta">
+            到達見込みは、各月の資産・収支（12か月平均）を現在の前提（利回り・月額投資など）で
+            エンジンに差し替えて振り返り計算したものです。前提が当時と異なるため、
+            当時の見込みそのものではありません。
+          </p>
+        </template>
+        <p v-else class="meta">
+          推移は来月から表示されます（月末スナップショットが2か月分たまると表示されます）。
+        </p>
+      </section>
+    </template>
 
     <section v-if="largestHolding" class="table-wrap">
       <h2 class="section-title">集中の確認</h2>
