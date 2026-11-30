@@ -1,4 +1,9 @@
-import { generateGrowthTable, calculateFirePortfolio, performFireSimulation } from "./fire";
+import {
+  generateGrowthTable,
+  generateAnnualSimulation,
+  calculateFirePortfolio,
+  performFireSimulation,
+} from "./fire";
 import { calculateAge, getUserBirthDate } from "./family";
 import {
   getSideFireAnnualIncomeYen,
@@ -158,6 +163,22 @@ export function buildSideFireScenarios({
  * （FIRE対象資産・継続収入は追加支出の相殺）で全期間分返す。
  * 進捗画面の数値を検証できるよう、推移そのものを見るための関数。
  */
+/**
+ * サイドFIRE前提のシミュレーション引数。開始資産はFIRE対象資産にし、
+ * 継続収入はエンジンに収入の入力がないため、FIRE後の追加支出から
+ * 差し引く形で表現する。
+ */
+function buildSideFireParams({ baseParams, fireTargetAssetsYen, riskAssetsYen, annualIncomeYen }) {
+  const sideFireMonthlyIncomeYen = Math.round(annualIncomeYen / 12);
+  return {
+    ...baseParams,
+    initialAssets: fireTargetAssetsYen,
+    riskAssets: riskAssetsYen,
+    postFireExtraExpense:
+      Number(baseParams?.postFireExtraExpense ?? 0) - sideFireMonthlyIncomeYen,
+  };
+}
+
 export function buildSideFireTrajectories({
   portfolio,
   baseParams,
@@ -168,14 +189,12 @@ export function buildSideFireTrajectories({
   const firePortfolio = calculateFirePortfolio(portfolio);
   const riskAssetsYen = Math.min(firePortfolio.riskAssetsYen, fireTargetAssetsYen);
   return annualIncomesYen.map((annualIncomeYen) => {
-    const sideFireMonthlyIncomeYen = Math.round(annualIncomeYen / 12);
-    const params = {
-      ...baseParams,
-      initialAssets: fireTargetAssetsYen,
-      riskAssets: riskAssetsYen,
-      postFireExtraExpense:
-        Number(baseParams?.postFireExtraExpense ?? 0) - sideFireMonthlyIncomeYen,
-    };
+    const params = buildSideFireParams({
+      baseParams,
+      fireTargetAssetsYen,
+      riskAssetsYen,
+      annualIncomeYen,
+    });
     const { monthlyData } = performFireSimulation(params, {
       forceFireMonth: 0,
       recordMonthly: true,
@@ -199,6 +218,29 @@ export function buildSideFireTrajectories({
       finalAssetsYen: last ? Math.round(last.assets) : 0,
     };
   });
+}
+
+/**
+ * サイドFIREの収入別の年齢別収支・資産推移。推移グラフと同じ前提で、
+ * 年齢別収支・資産推移グラフ（FireSimulationChart）と同じ形の
+ * 年次データを収入ごとに返す。
+ */
+export function buildSideFireAnnualSimulations({
+  portfolio,
+  baseParams,
+  universityFundYen = getUniversityFundYen(),
+  annualIncomesYen = [],
+}) {
+  const fireTargetAssetsYen = computeFireTargetAssetsYen(portfolio, universityFundYen);
+  const firePortfolio = calculateFirePortfolio(portfolio);
+  const riskAssetsYen = Math.min(firePortfolio.riskAssetsYen, fireTargetAssetsYen);
+  return annualIncomesYen.map((annualIncomeYen) => ({
+    annualIncomeYen,
+    annualData: generateAnnualSimulation(
+      buildSideFireParams({ baseParams, fireTargetAssetsYen, riskAssetsYen, annualIncomeYen }),
+      { forceFireMonth: 0 },
+    ),
+  }));
 }
 
 export function buildFireProgress({
