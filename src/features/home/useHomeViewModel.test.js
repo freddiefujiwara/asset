@@ -40,14 +40,14 @@ function buildData() {
   }
   // 先月の投資実行（本人分322,818円相当）→ 基準どおり
   cashFlow.push({
-    date: `${monthKey(-1)}-26`,
+    date: `${monthKey(-1)}-16`,
     amount: -23000,
     name: "コクミンネンキンキキンレンゴウカイ(カクテイキヨシユツネンキン)",
     category: "",
     isTransfer: true,
   });
   cashFlow.push({
-    date: `${monthKey(-1)}-24`,
+    date: `${monthKey(-1)}-15`,
     amount: -299818,
     name: "ラクテンショウケンカブシキガイシャ (投信積立代金)",
     category: "",
