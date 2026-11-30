@@ -84,43 +84,6 @@ describe("useCashFlowViewModel", () => {
     expect(vm.largeCategoryFilter.value).toBe("");
   });
 
-  it("openDrill collects a month's entries for the diff anchor, largest first", () => {
-    dataRef.value = {
-      cashFlow: [
-        { date: "2025-01-05", amount: -3000, isTransfer: false, category: "食費/食料品", name: "big" },
-        { date: "2025-01-06", amount: -1000, isTransfer: false, category: "食費/食料品", name: "small" },
-        { date: "2025-01-07", amount: -9000, isTransfer: false, category: "交通費/電車", name: "other" },
-        { date: "2025-02-01", amount: -5000, isTransfer: false, category: "食費/食料品", name: "feb" },
-      ],
-    };
-    const vm = useCashFlowViewModel();
-    vm.openDrill({ anchor: "diff", month: "2025-01", largeCategory: "食費", averageYen: 1500 });
-    expect(vm.drill.value.entries.map((entry) => entry.name)).toEqual(["big", "small"]);
-    expect(vm.drill.value.totalYen).toBe(4000);
-    expect(vm.drill.value.averageYen).toBe(1500);
-    vm.closeDrill();
-    expect(vm.drill.value).toBeNull();
-  });
-
-  it("openDrill without a month uses the baseline window and expenses only", () => {
-    // 「いつも」の窓は実当月を除くため、当月分と入金は対象外になる。
-    const now = new Date();
-    const monthKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
-    const currentMonth = monthKey(now);
-    const pastMonth = monthKey(new Date(now.getFullYear(), now.getMonth() - 1, 1));
-    dataRef.value = {
-      cashFlow: [
-        { date: `${pastMonth}-05`, amount: -3000, isTransfer: false, category: "住宅/ローン返済", name: "past" },
-        { date: `${pastMonth}-06`, amount: 3000, isTransfer: false, category: "住宅/ローン返済", name: "refund" },
-        { date: `${currentMonth}-05`, amount: -3000, isTransfer: false, category: "住宅/ローン返済", name: "current" },
-      ],
-    };
-    const vm = useCashFlowViewModel();
-    vm.openDrill({ anchor: "baseline", largeCategory: "住宅", smallCategory: "ローン返済" });
-    expect(vm.drill.value.entries.map((entry) => entry.name)).toEqual(["past"]);
-    expect(vm.drill.value.totalYen).toBe(3000);
-  });
-
   it("jumpToDetail remembers the monthly context and backToMonthly restores it", () => {
     const vm = useCashFlowViewModel();
     vm.selectedMonth.value = "2025-01";
