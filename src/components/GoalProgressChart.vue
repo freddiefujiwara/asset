@@ -2,9 +2,9 @@
 import { computed } from "vue";
 
 /**
- * 3目標（完全FIRE・金融資産1億円・純金融資産1億円）を1つのグラフで見る部品。
+ * 目標（サイドFIRE・完全FIRE・金融資産1億円・純金融資産1億円）を1つのグラフで見る部品。
  * 実績（スナップショット）は実線、見込み（シミュレーション）は破線で描き、
- * 1億円ラインと完全FIREの必要資産ラインを横線で示す。
+ * 1億円ラインと両FIREの必要資産ラインを横線で示す。
  */
 const props = defineProps({
   actualTotal: { type: Array, default: () => [] },
@@ -13,6 +13,7 @@ const props = defineProps({
   projectedNet: { type: Array, default: () => [] },
   goalYen: { type: Number, default: 0 },
   fullRequiredAssetsYen: { type: Number, default: null },
+  sideRequiredAssetsYen: { type: Number, default: null },
 });
 
 const WIDTH = 720;
@@ -47,6 +48,7 @@ const yMax = computed(() => {
     ...allPoints.value.map((p) => p.value),
     props.goalYen,
     props.fullRequiredAssetsYen ?? 0,
+    props.sideRequiredAssetsYen ?? 0,
   ];
   return Math.max(...values, 1) * 1.05;
 });
@@ -155,6 +157,16 @@ const hasData = computed(() => allPoints.value.length > 0);
         stroke-width="1.5"
         stroke-dasharray="6 4"
       />
+      <line
+        v-if="sideRequiredAssetsYen"
+        :x1="PADDING.left"
+        :x2="WIDTH - PADDING.right"
+        :y1="y(sideRequiredAssetsYen)"
+        :y2="y(sideRequiredAssetsYen)"
+        stroke="#8b5cf6"
+        stroke-width="1.5"
+        stroke-dasharray="6 4"
+      />
 
       <!-- 見込み（破線） -->
       <polyline
@@ -209,6 +221,9 @@ const hasData = computed(() => allPoints.value.length > 0);
       </div>
       <div v-if="fullRequiredAssetsYen" class="legend-item">
         <span class="line" style="border-bottom: 2px dashed #f59e0b"></span>完全FIREの必要資産
+      </div>
+      <div v-if="sideRequiredAssetsYen" class="legend-item">
+        <span class="line" style="border-bottom: 2px dashed #8b5cf6"></span>サイドFIREの必要資産
       </div>
     </div>
   </div>

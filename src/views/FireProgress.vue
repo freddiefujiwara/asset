@@ -167,6 +167,18 @@ const monthLabel = (monthKey) => {
           </thead>
           <tbody>
             <tr>
+              <th>サイドFIRE</th>
+              <td class="amount-value">{{ formatYen(progress.fireTargetAssetsYen) }}</td>
+              <td>
+                {{ sideProgress?.progressRatePct != null ? `${sideProgress.progressRatePct.toFixed(1)}%` : "—" }}
+              </td>
+              <td>
+                <template v-if="sideProgress?.alreadyReached">達成済み（現在の前提では到達可能な水準です）</template>
+                <template v-else-if="sideProgress?.reached">{{ sideProgress.dateLabel }}（あと{{ sideProgress.durationLabel }}）</template>
+                <template v-else>現在の前提では見込みが立ちません</template>
+              </td>
+            </tr>
+            <tr>
               <th>完全FIRE</th>
               <td class="amount-value">{{ formatYen(progress.totalAssetsYen) }}</td>
               <td>
@@ -213,7 +225,7 @@ const monthLabel = (monthKey) => {
       </section>
 
       <section class="table-wrap">
-        <h2 class="section-title">推移グラフ（3目標）</h2>
+        <h2 class="section-title">推移グラフ</h2>
         <GoalProgressChart
           :actual-total="goalChart.actualTotal"
           :actual-net="goalChart.actualNet"
@@ -221,10 +233,11 @@ const monthLabel = (monthKey) => {
           :projected-net="goalChart.projectedNet"
           :goal-yen="goalChart.goalYen"
           :full-required-assets-yen="goalChart.fullRequiredAssetsYen"
+          :side-required-assets-yen="goalChart.sideRequiredAssetsYen"
         />
         <p class="meta">
           実績は月次スナップショット、見込みは現在の前提でのシミュレーションです。
-          完全FIREの必要資産ラインは、現在の前提で計算した必要資産（固定）です。
+          完全FIRE・サイドFIREの必要資産ラインは、現在の前提で計算した必要資産（固定）です。
         </p>
       </section>
 
