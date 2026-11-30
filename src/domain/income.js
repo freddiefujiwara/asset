@@ -33,7 +33,11 @@ export function normalizeIncomeRows(payload) {
   return rows
     .map((row) => {
       const year = Number(row?.year);
-      if (!Number.isInteger(year) || year <= 0) {
+      // 表示は2013年以降に限る。支出の集計（明細）が通年で揃うのは
+      // 2013年以降で、2012年は4か月分しかなく、2010〜2011年は明細
+      // 自体がないため、手取り−支出が実態とかけ離れてしまう。
+      // シートとAPIは全年度を保持し、ここで表示分だけを絞る。
+      if (!Number.isInteger(year) || year < 2013) {
         return null;
       }
       const payment = toAmount(row?.payment);
