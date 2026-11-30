@@ -13,6 +13,7 @@ import {
   sortCashFlow,
   getExpenseType,
   isSpecialExpense,
+  isCashOutEntry,
   aggregateByType,
 } from "./cashFlow";
 
@@ -391,6 +392,22 @@ describe("cashFlow domain", () => {
       expect(isSpecialExpense({ amount: -100, category: "特別な支出/旅行", isTransfer: true })).toBe(false);
       expect(isSpecialExpense({ amount: 100, category: "特別な支出/旅行", isTransfer: false })).toBe(false);
       expect(isSpecialExpense(null)).toBe(false);
+    });
+  });
+
+  describe("isCashOutEntry", () => {
+    it("counts fixed, variable and special expenses as cash-out", () => {
+      expect(isCashOutEntry({ amount: -100, category: "住宅/ローン返済", isTransfer: false })).toBe(true);
+      expect(isCashOutEntry({ amount: -100, category: "食費/外食", isTransfer: false })).toBe(true);
+      expect(isCashOutEntry({ amount: -100, category: "特別な支出/旅行", isTransfer: false })).toBe(true);
+    });
+    it("excludes transfers, income and classified exclusions", () => {
+      expect(isCashOutEntry({ amount: -100, category: "食費/外食", isTransfer: true })).toBe(false);
+      expect(isCashOutEntry({ amount: 100, category: "収入/給与", isTransfer: false })).toBe(false);
+      expect(isCashOutEntry({ amount: -100, category: "カード引き落とし", isTransfer: false })).toBe(false);
+      expect(isCashOutEntry({ amount: -100, category: "その他/仕送り", isTransfer: false })).toBe(false);
+      expect(isCashOutEntry({ amount: -100, category: "その他/事業投資", isTransfer: false })).toBe(false);
+      expect(isCashOutEntry(null)).toBe(false);
     });
   });
 
