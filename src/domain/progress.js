@@ -152,6 +152,55 @@ export function buildSideFireScenarios({
   }));
 }
 
+/**
+ * サイドFIREの収入別の資産推移。「今すぐサイドFIREに切り替えたら
+ * 資産がどう推移するか」を、進捗画面の到達判定と同じ前提
+ * （FIRE対象資産・継続収入は追加支出の相殺）で全期間分返す。
+ * 進捗画面の数値を検証できるよう、推移そのものを見るための関数。
+ */
+export function buildSideFireTrajectories({
+  portfolio,
+  baseParams,
+  universityFundYen = getUniversityFundYen(),
+  annualIncomesYen = [],
+}) {
+  const fireTargetAssetsYen = computeFireTargetAssetsYen(portfolio, universityFundYen);
+  const firePortfolio = calculateFirePortfolio(portfolio);
+  const riskAssetsYen = Math.min(firePortfolio.riskAssetsYen, fireTargetAssetsYen);
+  return annualIncomesYen.map((annualIncomeYen) => {
+    const sideFireMonthlyIncomeYen = Math.round(annualIncomeYen / 12);
+    const params = {
+      ...baseParams,
+      initialAssets: fireTargetAssetsYen,
+      riskAssets: riskAssetsYen,
+      postFireExtraExpense:
+        Number(baseParams?.postFireExtraExpense ?? 0) - sideFireMonthlyIncomeYen,
+    };
+    const { monthlyData } = performFireSimulation(params, {
+      forceFireMonth: 0,
+      recordMonthly: true,
+    });
+    const yearly = [];
+    let depletedAge = null;
+    (monthlyData ?? []).forEach((point) => {
+      if (depletedAge === null && point.assets <= 0) {
+        depletedAge = Math.floor(point.age);
+      }
+      // 年に1点（各年の開始時点）だけを残して推移を軽くする。
+      if (point.month % 12 === 0) {
+        yearly.push({ age: Math.floor(point.age), assetsYen: Math.round(point.assets) });
+      }
+    });
+    const last = monthlyData?.[monthlyData.length - 1];
+    return {
+      annualIncomeYen,
+      yearly,
+      depletedAge,
+      finalAssetsYen: last ? Math.round(last.assets) : 0,
+    };
+  });
+}
+
 export function buildFireProgress({
   portfolio,
   baseParams,
