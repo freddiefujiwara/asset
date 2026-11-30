@@ -37,9 +37,6 @@ export function generateAlgorithmExplanationSegments(params) {
     postFireExtraExpenseMonthly,
     postFireFirstYearExtraExpense,
     retirementLumpSumAtFire,
-    useMonteCarlo,
-    monteCarloTrials,
-    monteCarloVolatilityPct,
   } = params;
 
   const spouseBirthYear = getSpouseBirthDate().slice(0, 4);
@@ -71,16 +68,6 @@ export function generateAlgorithmExplanationSegments(params) {
     { type: "text", value: String(fireAchievementAge) },
     { type: "text", value: `歳リタイア(シミュレーション結果による)に伴う厚生年金加入期間の停止を考慮。\n  - 60歳繰上げ受給による受給額24%減額を適用。\n・配偶者加算: 奥様（${spouseBirthYear}年生）が65歳に達した時点から、奥様自身の基礎年金が世帯収入に加算されるものとして計算。\n\n住宅ローンの完済月以降は、月間支出からローン返済額を自動的に差し引いてシミュレーションを継続します。\n\n■ 家族構成の変化（娘の独立）について\n娘が${independenceAge}歳になる${independenceYear}年${independenceMonth}月以降は、家族人数が3人から2人に減少するものとして生活費を見直します。\n・対象カテゴリと減額率:\n  - 食費: 約3割減 (x2/3)\n  - 教養・教育: ほぼゼロ (¥0)\n  - 通信費: 約3割減 (x2/3)\n  - 衣服・美容: 約3割減 (x2/3)\n  - 日用品: 約3割減 (x2/3)\n・その他のカテゴリ（住居・光熱費・保険等）は変更なしと仮定しています。\n` },
   ];
-
-  if (useMonteCarlo) {
-    segments.push(
-      { type: "text", value: "\n■ 順序リスク評価（モンテカルロ法）について\n本シミュレーションでは " },
-      { type: "text", value: String(monteCarloTrials) },
-      { type: "text", value: " 回のランダム試行を行い、期待リターンにボラティリティ（年率 " },
-      { type: "text", value: String(monteCarloVolatilityPct) },
-      { type: "text", value: "%）を加味した収益率の変動が資産寿命に与える影響を評価しています。\n・リターン分布: 対数正規分布を仮定し、Box-Muller法を用いて月次の収益率を生成しています。\n・P50 (中央値): 試行結果のうち、上位から50%の位置にあるシナリオです。期待リターンに近い結果を示します。\n・P10 (下位10%): 試行結果のうち、下位10%（ワーストに近い）のシナリオです。不況が続いた場合の生存確認に利用します。\n・P90 (上位10%): 試行結果のうち、上位10%（好況）のシナリオです。\n" }
-    );
-  }
 
   segments.push(
     { type: "text", value: "\n■ 各項目の算出定義\n・収入 (年金込): 定期収入（給与等） + 年金受給額の合算です。\n・支出: (基本生活費 - 住宅ローン) × インフレ調整 + 住宅ローン(固定) + FIRE後追加支出（FIRE達成月より加算） + FIRE1年目特別支出\n・運用益: 当年中の運用リターン合計。月次複利で計算されます。\n・取り崩し額: 生活費の不足分、または「資産 × 取崩率」のいずれか大きい額を引き出します（税金考慮時は利益分のみグロスアップ）。\n・貯金額 (現金): 前年末残高 + 当年収支(収入 - 支出) - 当年投資額 + リスク資産からの補填（純額）\n・リスク資産額: 前年末残高 + 投資額 + 運用益 - 取崩額(グロス)\n\nFIRE後の追加支出（デフォルト" },
@@ -678,7 +665,7 @@ function _runCoreSimulation(params, { recordMonthly = false, fireMonth = -1, ret
 /**
  * Find the earliest retirement month that survives until age 100.
  */
-function findSurvivalMonth(params, returnsArray = null) {
+function findSurvivalMonth(params, returnsArray) {
   const { currentAge, maxMonths } = params;
   const totalMonthsLimit = Math.min(maxMonths, (100 - currentAge) * 12);
 
@@ -717,18 +704,15 @@ function findSurvivalMonth(params, returnsArray = null) {
  */
 export function performFireSimulation(inputParams, options = {}) {
   const params = normalizeFireParams(inputParams);
-  const { forceFireMonth = null, returnsArray = null, recordMonthly = false } = options;
+  const { forceFireMonth = null, recordMonthly = false } = options;
 
-  let targetReturns = returnsArray;
-  if (!targetReturns) {
-    const { currentAge, annualReturnRate } = params;
-    const totalMonthsUntil100 = (100 - currentAge) * 12;
-    const monthlyReturnMean = Math.pow(1 + annualReturnRate, 1 / 12) - 1;
+  const { currentAge, annualReturnRate } = params;
+  const totalMonthsUntil100 = (100 - currentAge) * 12;
+  const monthlyReturnMean = Math.pow(1 + annualReturnRate, 1 / 12) - 1;
 
-    targetReturns = [];
-    for (let m = 0; m <= totalMonthsUntil100; m++) {
-      targetReturns.push(monthlyReturnMean);
-    }
+  const targetReturns = [];
+  for (let m = 0; m <= totalMonthsUntil100; m++) {
+    targetReturns.push(monthlyReturnMean);
   }
 
   let fireMonth = forceFireMonth;
@@ -797,134 +781,4 @@ export function generateAnnualSimulation(params) {
     });
   }
   return yearlySummaries;
-}
-
-/**
- * Seeded random number generator (Mulberry32).
- */
-function createRandom(seed) {
-  return function() {
-    let t = seed += 0x6D2B79F5;
-    t = Math.imul(t ^ t >>> 15, t | 1);
-    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
-    return ((t ^ t >>> 14) >>> 0) / 4294967296;
-  }
-}
-
-/**
- * Standard Normal Random Variable using Box-Muller transform.
- */
-function nextGaussian(rand) {
-  let u = 0, v = 0;
-  while(u === 0) u = rand();
-  while(v === 0) v = rand();
-  return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
-}
-
-/**
- * Run Monte Carlo trials and return percentiles.
- */
-export function runMonteCarloSimulation(inputParams, { trials = 1000, annualVolatility = 0.15, seed = 123 } = {}) {
-  const params = normalizeFireParams(inputParams);
-  const detResult = performFireSimulation(params);
-  const fireMonth = detResult.fireReachedMonth;
-  const safeTrials = Math.max(1, Math.floor(Number(trials) || 0));
-  const safeAnnualVolatility = Math.max(0, Number.isFinite(annualVolatility) ? annualVolatility : 0);
-  const rand = createRandom(seed);
-
-  const { currentAge, annualReturnRate } = params;
-  const totalMonths = (100 - currentAge) * 12;
-
-  // Lognormal return parameters
-  const mu = annualReturnRate;
-  const sigma = safeAnnualVolatility;
-  // Log-return mean and variance
-  const alpha = Math.log(1 + mu) - 0.5 * Math.log(1 + Math.pow(sigma / (1 + mu), 2));
-  const betaSq = Math.log(1 + Math.pow(sigma / (1 + mu), 2));
-
-  const alphaM = alpha / 12;
-  const betaM = Math.sqrt(betaSq / 12);
-
-  const finalAssetsList = [];
-  const annualHistory = []; // [trialIndex][yearIndex]
-  let successCount = 0;
-
-  const totalYears = Math.ceil(totalMonths / 12);
-
-  for (let t = 0; t < safeTrials; t++) {
-    const returnsArray = [];
-    for (let m = 0; m <= totalMonths; m++) {
-      const logReturn = alphaM + betaM * nextGaussian(rand);
-      returnsArray.push(Math.exp(logReturn) - 1);
-    }
-
-    const res = _runCoreSimulation(params, {
-      fireMonth,
-      returnsArray,
-      recordMonthly: true
-    });
-
-    finalAssetsList.push(res.finalAssets);
-    if (res.survived) successCount++;
-
-    // Collect annual asset values (start of year)
-    const yearAssets = [];
-    for (let y = 0; y <= totalYears; y++) {
-      const mIdx = y * 12;
-      if (mIdx < res.monthlyData.length) {
-        yearAssets.push(res.monthlyData[mIdx].assets);
-      } else {
-        yearAssets.push(res.monthlyData[res.monthlyData.length - 1].assets);
-      }
-    }
-    annualHistory.push(yearAssets);
-  }
-
-  finalAssetsList.sort((a, b) => a - b);
-
-  /**
-   * Interpolate one percentile from sorted values.
-   */
-  const interpolatePercentile = (sortedValues, p) => {
-    if (sortedValues.length === 1) return sortedValues[0];
-
-    const pos = (p / 100) * (sortedValues.length - 1);
-    const lowerIndex = Math.floor(pos);
-    const upperIndex = Math.ceil(pos);
-
-    if (lowerIndex === upperIndex) {
-      return sortedValues[lowerIndex];
-    }
-
-    const weight = pos - lowerIndex;
-    return sortedValues[lowerIndex] + (sortedValues[upperIndex] - sortedValues[lowerIndex]) * weight;
-  };
-
-  /**
-   * Get percentile helper for final asset list.
-   */
-  const getPercentile = (p) => interpolatePercentile(finalAssetsList, p);
-
-  const p10Path = [];
-  const p50Path = [];
-  const p90Path = [];
-
-  for (let y = 0; y <= totalYears; y++) {
-    const assetsAtY = annualHistory.map(h => h[y]).sort((a, b) => a - b);
-    p10Path.push(interpolatePercentile(assetsAtY, 10));
-    p50Path.push(interpolatePercentile(assetsAtY, 50));
-    p90Path.push(interpolatePercentile(assetsAtY, 90));
-  }
-
-  return {
-    successRate: successCount / safeTrials,
-    p10: getPercentile(10),
-    p50: getPercentile(50),
-    p90: getPercentile(90),
-    p10Path,
-    p50Path,
-    p90Path,
-    trials: safeTrials,
-    fireReachedMonth: fireMonth
-  };
 }
