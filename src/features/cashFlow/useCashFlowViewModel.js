@@ -114,6 +114,20 @@ export function useCashFlowViewModel() {
     openDetail({ month: reviewList.value.month, largeCategory });
   };
 
+  // 明細へ飛ぶときの帰り先（月次タブで見ていた月とスクロール位置）。
+  // 「戻る」で月次の状態をそのまま復元するために保持する。
+  const detailReturn = ref(null);
+  const jumpToDetail = (params = {}, scrollY = 0) => {
+    detailReturn.value = { month: selectedMonth.value, scrollY };
+    openDetail(params);
+  };
+  const backToMonthly = () => {
+    const target = detailReturn.value;
+    if (target?.month) selectedMonth.value = target.month;
+    activeTab.value = "monthly";
+    return target ? target.scrollY : null;
+  };
+
   // 0: 「いつも」の姿。窓は当月を除く直近12か月（フィルターの影響を受けないよう
   // 月次集計は生明細から作り直す）。
   const baselineProfile = computed(() =>
@@ -280,5 +294,8 @@ export function useCashFlowViewModel() {
     drill,
     openDrill,
     closeDrill,
+    detailReturn,
+    jumpToDetail,
+    backToMonthly,
   };
 }

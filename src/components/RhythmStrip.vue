@@ -11,7 +11,7 @@ import { formatYen } from "@/domain/format";
 const props = defineProps({
   rhythm: { type: Array, default: () => [] },
 });
-const emit = defineEmits(["select"]);
+const emit = defineEmits(["select", "jump"]);
 
 const columns = computed(() =>
   props.rhythm.map((row) => ({
@@ -67,6 +67,9 @@ const pick = (column) => {
       {{ monthLabel(focused.month) }}の一番大きな支出:
       {{ focused.top.name }}
       <span class="amount-value">{{ formatYen(focused.top.amountYen) }}</span>
+      <button type="button" class="rhythm-jump" @click="emit('jump', focused.month)">
+        この月の明細を見る
+      </button>
     </p>
     <p v-else class="rhythm-caption">大きな支出はありません</p>
   </div>
@@ -117,5 +120,16 @@ const pick = (column) => {
 .rhythm-caption {
   margin: 8px 0 0;
   font-size: 0.9rem;
+}
+.rhythm-jump {
+  margin-left: 10px;
+  border: none;
+  background: none;
+  color: var(--accent, #3b82f6);
+  font: inherit;
+  font-size: 0.88rem;
+  cursor: pointer;
+  padding: 0;
+  text-decoration: underline;
 }
 </style>
