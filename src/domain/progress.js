@@ -182,7 +182,7 @@ export function buildSideFireTrajectories({
     });
     const yearly = [];
     let depletedAge = null;
-    (monthlyData ?? []).forEach((point) => {
+    monthlyData.forEach((point) => {
       if (depletedAge === null && point.assets <= 0) {
         depletedAge = Math.floor(point.age);
       }
@@ -191,7 +191,7 @@ export function buildSideFireTrajectories({
         yearly.push({ age: Math.floor(point.age), assetsYen: Math.round(point.assets) });
       }
     });
-    const last = monthlyData?.[monthlyData.length - 1];
+    const last = monthlyData[monthlyData.length - 1];
     return {
       annualIncomeYen,
       yearly,
