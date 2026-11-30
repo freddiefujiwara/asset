@@ -1,4 +1,4 @@
-import { getCategoryParts, getExpenseType, isCashOutEntry } from "./classifiers";
+import { getCategoryParts, getExpenseType, isCashOutEntry, isSpecialExpense } from "./classifiers";
 import { getMonthKey } from "./shared";
 import { formatMonthKey, listSpecialExpenses } from "../home/cards";
 
@@ -34,6 +34,9 @@ const baselineWindowRows = (monthlyData, now) => {
  *   months: string[],
  *   averages: {income: number, expense: number, net: number, fixed: number, variable: number, special: number},
  *   fixedFaces: Array<{label: string, large: string, small: string, monthlyAvgYen: number, activeMonths: number}>,
+ *   variableFaces: Array<{label: string, large: string, small: string, monthlyAvgYen: number, activeMonths: number}>,
+ *   specialFaces: Array<{label: string, large: string, small: string, monthlyAvgYen: number, activeMonths: number}>,
+ *   incomeFaces: Array<{label: string, large: string, small: string, monthlyAvgYen: number, activeMonths: number}>,
  *   rhythm: Array<{month: string, items: Array<{date: string, name: string, category: string, amountYen: number}>}>,
  * }}
  */
@@ -52,21 +55,33 @@ export function buildBaselineProfile(cashFlow, monthlyData, now = new Date()) {
   };
 
   const monthSet = new Set(months);
-  const faceMap = new Map();
+  // 顔ぶれは P/L の4区分（収入・固定費・変動費・特別な支出）ごとに、
+  // 中カテゴリ単位で月平均を集める。定義は月次集計（aggregateByMonth）と共通。
+  const faceMaps = { income: new Map(), fixed: new Map(), variable: new Map(), special: new Map() };
+  const addFace = (map, item, month, amountYen) => {
+    const { large, small } = getCategoryParts(item);
+    const label = small ? `${large}/${small}` : large;
+    const face = map.get(label) ?? { label, large, small, totalYen: 0, activeMonths: new Set() };
+    face.totalYen += amountYen;
+    face.activeMonths.add(month);
+    map.set(label, face);
+  };
   const rhythmMap = new Map(months.map((month) => [month, []]));
   asRows(cashFlow).forEach((item) => {
     const month = getMonthKey(item);
     if (!month || !monthSet.has(month)) return;
-    if (!isCashOutEntry(item)) return;
-    const amountYen = Math.abs(Number(item.amount));
-    if (getExpenseType(item) === "fixed") {
-      const { large, small } = getCategoryParts(item);
-      const label = small ? `${large}/${small}` : large;
-      const face = faceMap.get(label) ?? { label, large, small, totalYen: 0, activeMonths: new Set() };
-      face.totalYen += amountYen;
-      face.activeMonths.add(month);
-      faceMap.set(label, face);
+    if (item.isTransfer) return;
+    const amount = Number(item.amount ?? 0);
+    if (amount > 0) {
+      addFace(faceMaps.income, item, month, amount);
+      return;
     }
+    if (!isCashOutEntry(item)) return;
+    const amountYen = Math.abs(amount);
+    // cash-out な明細の区分は special / fixed / variable のいずれかになる
+    // （exclude は isCashOutEntry の時点で落ちている）。
+    const type = isSpecialExpense(item) ? "special" : getExpenseType(item);
+    addFace(faceMaps[type], item, month, amountYen);
     rhythmMap.get(month).push({
       date: item.date,
       name: item.name,
@@ -75,16 +90,21 @@ export function buildBaselineProfile(cashFlow, monthlyData, now = new Date()) {
     });
   });
 
-  const fixedFaces = [...faceMap.values()]
-    .map((face) => ({
-      label: face.label,
-      large: face.large,
-      small: face.small,
-      // face は窓の月にある明細からだけ作られるため、count は常に 1 以上。
-      monthlyAvgYen: Math.round(face.totalYen / count),
-      activeMonths: face.activeMonths.size,
-    }))
-    .sort((a, b) => b.monthlyAvgYen - a.monthlyAvgYen);
+  const toFaces = (map) =>
+    [...map.values()]
+      .map((face) => ({
+        label: face.label,
+        large: face.large,
+        small: face.small,
+        // face は窓の月にある明細からだけ作られるため、count は常に 1 以上。
+        monthlyAvgYen: Math.round(face.totalYen / count),
+        activeMonths: face.activeMonths.size,
+      }))
+      .sort((a, b) => b.monthlyAvgYen - a.monthlyAvgYen);
+  const fixedFaces = toFaces(faceMaps.fixed);
+  const variableFaces = toFaces(faceMaps.variable);
+  const specialFaces = toFaces(faceMaps.special);
+  const incomeFaces = toFaces(faceMaps.income);
 
   const rhythm = months.map((month) => ({
     month,
@@ -94,7 +114,7 @@ export function buildBaselineProfile(cashFlow, monthlyData, now = new Date()) {
       .slice(0, RHYTHM_ITEMS_PER_MONTH),
   }));
 
-  return { months, averages, fixedFaces, rhythm };
+  return { months, averages, fixedFaces, variableFaces, specialFaces, incomeFaces, rhythm };
 }
 
 /**

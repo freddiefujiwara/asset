@@ -9,6 +9,7 @@ import { formatYen } from "@/domain/format";
 const props = defineProps({
   faces: { type: Array, default: () => [] },
   monthsCount: { type: Number, default: 0 },
+  color: { type: String, default: "#38bdf8" },
 });
 const emit = defineEmits(["select"]);
 
@@ -30,7 +31,7 @@ const widthPct = (face) => (max.value ? (face.monthlyAvgYen / max.value) * 100 :
         <span class="face-months">{{ monthsCount }}か月中{{ face.activeMonths }}か月</span>
       </span>
       <span class="face-track">
-        <span class="face-fill" :style="{ width: `${widthPct(face)}%` }"></span>
+        <span class="face-fill" :style="{ width: `${widthPct(face)}%`, background: color }"></span>
       </span>
       <span class="face-amount amount-value">{{ formatYen(face.monthlyAvgYen) }}</span>
     </button>
@@ -80,7 +81,6 @@ const widthPct = (face) => (max.value ? (face.monthlyAvgYen / max.value) * 100 :
 .face-fill {
   display: block;
   height: 100%;
-  background: #38bdf8;
   border-radius: 5px;
 }
 .face-amount {

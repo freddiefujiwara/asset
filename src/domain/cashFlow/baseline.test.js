@@ -85,6 +85,20 @@ describe("buildBaselineProfile", () => {
     ]);
   });
 
+  it("収入・変動費・特別な支出の顔ぶれも中カテゴリ単位の月平均で返す", () => {
+    const profile = buildBaselineProfile(cashFlow, monthlyData, NOW);
+    expect(profile.incomeFaces).toEqual([
+      { label: "収入/給与", large: "収入", small: "給与", monthlyAvgYen: 141_667, activeMonths: 2 },
+    ]);
+    expect(profile.variableFaces).toEqual([
+      { label: "交通費/電車", large: "交通費", small: "電車", monthlyAvgYen: 417, activeMonths: 1 },
+    ]);
+    expect(profile.specialFaces).toEqual([
+      { label: "特別な支出/家具・家電", large: "特別な支出", small: "家具・家電", monthlyAvgYen: 8_333, activeMonths: 1 },
+      { label: "特別な支出/その他特別な支出", large: "特別な支出", small: "その他特別な支出", monthlyAvgYen: 4_167, activeMonths: 1 },
+    ]);
+  });
+
   it("年間のリズムは月ごとの大きな支出トップ2（除外と振替は含めない）", () => {
     const profile = buildBaselineProfile(cashFlow, monthlyData, NOW);
     const march = profile.rhythm.find((row) => row.month === "2026-03");
@@ -106,6 +120,9 @@ describe("buildBaselineProfile", () => {
     expect(profile.months).toEqual([]);
     expect(profile.averages).toEqual({ income: 0, expense: 0, net: 0, fixed: 0, variable: 0, special: 0 });
     expect(profile.fixedFaces).toEqual([]);
+    expect(profile.variableFaces).toEqual([]);
+    expect(profile.specialFaces).toEqual([]);
+    expect(profile.incomeFaces).toEqual([]);
     expect(profile.rhythm).toEqual([]);
   });
 });
