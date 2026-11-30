@@ -86,6 +86,24 @@ describe("useFireSimulatorViewModel", () => {
     expect(vm.postFireFirstYearExtraExpense.value).not.toBe(320000);
   });
 
+  it("switches the annual chart between the default and side FIRE tabs", () => {
+    const vm = useFireSimulatorViewModel();
+    expect(vm.annualChartTab.value).toBe("default");
+    expect(vm.annualChartTabs.value.map((tab) => tab.id)).toEqual([
+      "default",
+      "side-4000000",
+      "side-3000000",
+      "side-2000000",
+      "side-1000000",
+    ]);
+    expect(vm.displayedAnnualData.value).toBe(vm.annualSimulationData.value);
+
+    vm.annualChartTab.value = "side-4000000";
+    expect(vm.displayedAnnualData.value).not.toBe(vm.annualSimulationData.value);
+    expect(vm.displayedAnnualData.value.length).toBeGreaterThan(0);
+    expect(vm.displayedAnnotations.value.find((a) => a.label === "FIRE達成")).toBeUndefined();
+  });
+
   it("runs monte carlo only when enabled and clears results when disabled", async () => {
     const vm = useFireSimulatorViewModel();
     vm.runMonteCarlo();

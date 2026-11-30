@@ -13,6 +13,7 @@ import {
   buildGoalChartData,
   buildSideFireScenarios,
   buildSideFireTrajectories,
+  buildSideFireAnnualSimulations,
   buildProgressTrend,
   buildProjectionTrend,
   computeFireTargetAssetsYen,
@@ -146,6 +147,28 @@ describe("buildSideFireTrajectories", () => {
     expect(trajectory.yearly).toEqual([]);
     expect(trajectory.depletedAge).toBeNull();
     expect(trajectory.finalAssetsYen).toBe(0);
+  });
+});
+
+describe("buildSideFireAnnualSimulations", () => {
+  it("returns annual cash-flow data per income, richer incomes ending higher", () => {
+    const simulations = buildSideFireAnnualSimulations({
+      portfolio,
+      baseParams,
+      annualIncomesYen: [4000000, 1000000],
+    });
+    expect(simulations).toHaveLength(2);
+    expect(simulations[0].annualIncomeYen).toBe(4000000);
+    expect(simulations[0].annualData.length).toBeGreaterThan(40);
+    expect(simulations[0].annualData[0].age).toBe(47);
+    expect(simulations[0].annualData[0]).toHaveProperty("expenses");
+    expect(simulations[0].annualData[0]).toHaveProperty("assets");
+    const at60 = (s) => s.annualData.find((row) => row.age === 60)?.assets ?? 0;
+    expect(at60(simulations[0])).toBeGreaterThan(at60(simulations[1]));
+  });
+
+  it("returns an empty list for no incomes", () => {
+    expect(buildSideFireAnnualSimulations({ portfolio, baseParams })).toEqual([]);
   });
 });
 

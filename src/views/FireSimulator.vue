@@ -44,6 +44,10 @@ const {
   annualInvestment,
   annualSavings,
   annualSimulationData,
+  annualChartTabs,
+  annualChartTab,
+  displayedAnnualData,
+  displayedAnnotations,
   fireAchievementMonth,
   fireAchievementAge,
   estimatedMonthlyPensionAt60,
@@ -400,8 +404,24 @@ const {
       </article>
     </div>
 
-    <div class="main-visualization">
-      <FireSimulationChart :data="annualSimulationData" :annotations="chartAnnotations" :monte-carlo-paths="monteCarloResults" />
+    <div class="owner-tabs" role="tablist" aria-label="年齢別収支・資産推移の切り替え" style="margin-top: 24px;">
+      <button
+        v-for="tab in annualChartTabs"
+        :key="tab.id"
+        type="button"
+        class="owner-tab"
+        :class="annualChartTab === tab.id ? 'is-active' : ''"
+        :aria-selected="annualChartTab === tab.id"
+        @click="annualChartTab = tab.id"
+      >
+        {{ tab.label }}
+      </button>
+    </div>
+    <p v-if="annualChartTab !== 'default'" class="meta" style="margin-bottom: 8px;">
+      今すぐサイドFIREに切り替えた場合の推移です。継続収入は支出から差し引く形で計算しているため、給与収入のバーは出ません。
+    </p>
+    <div class="main-visualization" style="margin-top: 0;">
+      <FireSimulationChart :data="displayedAnnualData" :annotations="displayedAnnotations" :monte-carlo-paths="monteCarloResults" />
       <div class="copy-actions table-copy-action">
         <CopyButton
           label="📋 年齢別収支推移表をコピー"
@@ -409,7 +429,7 @@ const {
           disabled-on-privacy
         />
       </div>
-      <FireSimulationTable :data="annualSimulationData" />
+      <FireSimulationTable :data="displayedAnnualData" />
     </div>
 
     <div v-if="sideFireTrajectories.length" class="side-fire-section">
