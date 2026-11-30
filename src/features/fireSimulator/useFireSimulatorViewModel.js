@@ -24,6 +24,11 @@ import {
   buildAnnualTableJson,
   buildConditionsAndAlgorithmJson,
 } from "@/features/fireSimulator/formatters";
+import { buildSideFireTrajectories } from "@/domain/progress";
+import SideFireTrajectoryChart from "@/components/SideFireTrajectoryChart.vue";
+
+// サイドFIREの検証用に比べる手取り年収（円）。
+const SIDE_FIRE_SCENARIO_INCOMES_YEN = [4000000, 3000000, 2000000, 1000000];
 
 export function useFireSimulatorViewModel() {
   const { data, loading, error, store } = usePortfolioData();
@@ -89,6 +94,18 @@ export function useFireSimulatorViewModel() {
 
   const growthData = computed(() => generateGrowthTable(simulationParams.value));
   const annualSimulationData = computed(() => generateAnnualSimulation(simulationParams.value));
+
+  // サイドFIREの収入別の資産推移（今すぐ切り替えた場合）。
+  // 前提は進捗画面のサイドFIRE判定と同じで、推移そのものを見るための比較。
+  const sideFireTrajectories = computed(() =>
+    data.value
+      ? buildSideFireTrajectories({
+          portfolio: data.value,
+          baseParams: baseParams.value,
+          annualIncomesYen: SIDE_FIRE_SCENARIO_INCOMES_YEN,
+        })
+      : [],
+  );
 
   const fireAchievementMonth = computed(() => growthData.value.fireReachedMonth);
   const fireAchievementAge = computed(() => Math.floor(currentAge.value + fireAchievementMonth.value / 12));
@@ -258,6 +275,8 @@ export function useFireSimulatorViewModel() {
     postFireFirstYearExtraExpense,
     growthData,
     annualSimulationData,
+    sideFireTrajectories,
+    SideFireTrajectoryChart,
     fireAchievementMonth,
     fireAchievementAge,
     pensionAnnualAtFire,
