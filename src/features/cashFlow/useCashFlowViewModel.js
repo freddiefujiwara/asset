@@ -104,6 +104,9 @@ export function useCashFlowViewModel() {
     largeCategoryFilter.value = largeCategory;
     smallCategoryFilter.value = smallCategory;
     searchFilter.value = "";
+    // 飛んだ先では、知りたい情報（金額の大きい支出）が上に来る並びにする。
+    sortKey.value = "amount";
+    sortOrder.value = "asc";
     activeTab.value = "detail";
   };
 
