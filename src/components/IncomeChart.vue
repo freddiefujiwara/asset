@@ -57,6 +57,16 @@ const cashOutLine = computed(() =>
     .join(" "),
 );
 
+// 手取り−支出も支出のある年だけに点がある。
+const netMinusCashOutLine = computed(() =>
+  props.rows
+    .map((row, index) =>
+      row.netMinusCashOut == null ? null : `${centerX(index)},${y(row.netMinusCashOut)}`,
+    )
+    .filter((point) => point !== null)
+    .join(" "),
+);
+
 const formatManYen = (value) => `${Math.round(value / 10000).toLocaleString("ja-JP")}万円`;
 
 const yTicks = computed(() => {
@@ -76,7 +86,7 @@ const yTicks = computed(() => {
       :viewBox="`0 0 ${WIDTH} ${HEIGHT}`"
       style="width: 100%; height: auto"
       role="img"
-      aria-label="年収（支払金額）と手取り・源泉徴収税額・社会保険料・支出の推移グラフ"
+      aria-label="年収（支払金額）と手取り・源泉徴収税額・社会保険料・支出・手取りから支出を引いた額の推移グラフ"
     >
       <g v-for="tick in yTicks" :key="`y-${tick.value}`">
         <line
@@ -120,6 +130,13 @@ const yTicks = computed(() => {
         stroke="#f59e0b"
         stroke-width="2"
       />
+      <polyline
+        v-if="netMinusCashOutLine"
+        :points="netMinusCashOutLine"
+        fill="none"
+        stroke="#06b6d4"
+        stroke-width="2"
+      />
 
       <text
         v-for="(row, index) in rows"
@@ -150,6 +167,9 @@ const yTicks = computed(() => {
       </div>
       <div class="legend-item">
         <span class="line" style="border-bottom: 3px solid #f59e0b"></span>支出（キャッシュアウト）
+      </div>
+      <div class="legend-item">
+        <span class="line" style="border-bottom: 3px solid #06b6d4"></span>手取り−支出
       </div>
     </div>
   </div>
