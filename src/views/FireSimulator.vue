@@ -21,10 +21,6 @@ const {
   useAutoFirstYearExtra,
   withdrawalRate,
   includeBonus,
-  useMonteCarlo,
-  monteCarloTrials,
-  monteCarloVolatility,
-  monteCarloSeed,
   firePortfolio,
   initialAssets,
   riskAssets,
@@ -51,9 +47,6 @@ const {
   chartAnnotations,
   fireDate,
   formatMonths,
-  isCalculatingMonteCarlo,
-  runMonteCarlo,
-  monteCarloResults,
   algorithmExplanationSegments,
   copyConditionsAndAlgorithm,
   copyAnnualTable,
@@ -218,38 +211,6 @@ const {
         </div>
       </div>
 
-      <div class="monte-carlo-settings" style="margin-top: 16px; padding-top: 16px; border-top: 1px dashed var(--border);">
-        <h4 style="font-size: 0.9rem; margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
-          🎲 順序リスク評価 (モンテカルロ法)
-          <label class="auto-toggle is-public">
-            <input type="checkbox" v-model="useMonteCarlo" class="is-public" /> 有効にする
-          </label>
-        </h4>
-        <div v-if="useMonteCarlo" class="fire-form-grid">
-          <div class="filter-item">
-            <label>試行回数</label>
-            <input v-model.number="monteCarloTrials" type="number" step="100" min="100" max="10000" />
-          </div>
-          <div class="filter-item">
-            <label>年率ボラティリティ (%)</label>
-            <input v-model.number="monteCarloVolatility" type="number" step="1" min="0" />
-          </div>
-          <div class="filter-item">
-            <label>乱数シード (再現用)</label>
-            <input v-model.number="monteCarloSeed" type="number" />
-          </div>
-        </div>
-        <div v-if="useMonteCarlo" style="margin-top: 12px;">
-          <button
-            @click="runMonteCarlo"
-            class="calculate-btn"
-            :disabled="isCalculatingMonteCarlo"
-          >
-            {{ isCalculatingMonteCarlo ? '⚡ 計算中...' : '🎲 モンテカルロ試行を実行' }}
-          </button>
-        </div>
-      </div>
-
       <div class="copy-actions">
         <CopyButton
           label="📋 条件とアルゴリズムをコピー"
@@ -347,33 +308,6 @@ const {
       </div>
     </div>
 
-    <div v-if="useMonteCarlo && monteCarloResults" class="card-grid monte-carlo-results">
-      <article class="card highlight">
-        <h2>FIRE成功率 (100歳生存)</h2>
-        <p :class="monteCarloResults.successRate > 0.9 ? 'is-positive' : monteCarloResults.successRate > 0.5 ? 'is-warning' : 'is-negative'">
-          {{ (monteCarloResults.successRate * 100).toFixed(1) }}%
-        </p>
-        <p class="meta">{{ monteCarloResults.trials }}回の試行結果</p>
-      </article>
-      <article class="card">
-        <h2>最終資産・中央値 (P50)</h2>
-        <p class="amount-value">{{ formatYen(monteCarloResults.p50) }}</p>
-        <p class="meta">確率50%でこの額以上残る</p>
-      </article>
-      <article class="card">
-        <h2>最終資産・下位10% (P10)</h2>
-        <p class="amount-value" :class="monteCarloResults.p10 < 0 ? 'is-negative' : ''">
-          {{ formatYen(monteCarloResults.p10) }}
-        </p>
-        <p class="meta">最悪ケースに近いシナリオ</p>
-      </article>
-      <article class="card">
-        <h2>最終資産・上位10% (P90)</h2>
-        <p class="amount-value">{{ formatYen(monteCarloResults.p90) }}</p>
-        <p class="meta">好調な市場が続いた場合</p>
-      </article>
-    </div>
-
     <div class="card-grid">
       <article class="card">
         <h2>FIRE達成まで</h2>
@@ -401,7 +335,7 @@ const {
     </div>
 
     <div class="main-visualization">
-      <FireSimulationChart :data="annualSimulationData" :annotations="chartAnnotations" :monte-carlo-paths="monteCarloResults" />
+      <FireSimulationChart :data="annualSimulationData" :annotations="chartAnnotations" />
       <div class="copy-actions table-copy-action">
         <CopyButton
           label="📋 年齢別収支推移表をコピー"
