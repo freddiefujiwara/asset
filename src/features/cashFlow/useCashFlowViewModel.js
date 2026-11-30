@@ -28,8 +28,13 @@ export function useCashFlowViewModel() {
 
   // This screen lists every mfcf row; upgrade a recent-scope
   // dataset to the full history when the screen is shown.
+  // 収入の推移（源泉徴収票）もこの画面で表示するため、あわせて取得する
+  // （共有モードでも取得できる。GAS側は共有トークンでも action=income を返す）。
+  const incomeRows = computed(() => store.income ?? []);
+  const incomeLoading = computed(() => store.incomeLoading);
   onMounted(() => {
     store.ensureFullData();
+    store.fetchIncome();
   });
 
   const monthFilter = ref("");
@@ -201,5 +206,7 @@ export function useCashFlowViewModel() {
     getMonthlyMfcfJson,
     getPast12MonthSummaryJson,
     resetFilters,
+    incomeRows,
+    incomeLoading,
   };
 }
