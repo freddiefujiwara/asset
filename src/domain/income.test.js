@@ -21,6 +21,7 @@ describe("normalizeIncomeRows", () => {
         socialInsurance: 0,
         lifeInsuranceDeduction: 0,
         housingLoanDeduction: 0,
+        residentTax: 0,
         net: 100,
         cashOut: null,
         cashOutMonths: 0,
@@ -44,6 +45,7 @@ describe("normalizeIncomeRows", () => {
           social_insurance: 2000000,
           life_insurance_deduction: 0,
           housing_loan_deduction: 0,
+          resident_tax: 1000000,
           payer: "サンプル株式会社",
           note: "メモ",
         },
@@ -61,7 +63,8 @@ describe("normalizeIncomeRows", () => {
       socialInsurance: 2000000,
       lifeInsuranceDeduction: 0,
       housingLoanDeduction: 0,
-      net: 12661788,
+      residentTax: 1000000,
+      net: 9500000,
       cashOut: null,
       cashOutMonths: 0,
       netMinusCashOut: null,
@@ -90,11 +93,12 @@ describe("normalizeIncomeRows", () => {
     expect(rows[1].netMinusCashOut).toBe(200 - 4567890);
   });
 
-  it("derives net as payment minus social insurance and withholding tax", () => {
+  it("derives net as payment minus social insurance, withholding tax and resident tax", () => {
     const [row] = normalizeIncomeRows({
-      income: [{ year: 2010, payment: 6582285, social_insurance: 817839, withholding_tax: 8200 }],
+      income: [{ year: 2010, payment: 6582285, social_insurance: 817839, withholding_tax: 8200, resident_tax: 300000 }],
     });
-    expect(row.net).toBe(5756246);
+    expect(row.residentTax).toBe(300000);
+    expect(row.net).toBe(5456246);
   });
 
   it("drops rows without a valid year and tolerates null rows", () => {
