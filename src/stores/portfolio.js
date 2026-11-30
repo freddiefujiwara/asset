@@ -130,6 +130,21 @@ export const usePortfolioStore = defineStore("portfolio", {
         : shareToken
           ? buildApiUrlWithShare(shareToken, scope)
           : buildApiUrl(scope);
+      // Start the family config load in parallel with the main
+      // fetch: it only needs the credentials, and each API call
+      // carries seconds of fixed cost, so running them in series
+      // doubled the wait. The invariant further down (the config
+      // must be ready before data is published) is kept by
+      // awaiting this promise before the data assignment. The
+      // promise never rejects; it resolves to the error instead,
+      // so paths that never await it (auth failure, mock fallback)
+      // do not leave an unhandled rejection behind.
+      const familyConfigPromise = this.familyConfig
+        ? null
+        : this.fetchFamilyConfig({ sessionToken, shareToken }).then(
+            () => null,
+            (error) => error,
+          );
       try {
         const response = await fetch(apiUrl);
         if (!response.ok) {
@@ -161,10 +176,9 @@ export const usePortfolioStore = defineStore("portfolio", {
         // rendering numbers from wrong assumptions.
         // On a scope upgrade the config is already loaded; the
         // load-before-data invariant only binds the first load.
-        if (!this.familyConfig) {
-          try {
-            await this.fetchFamilyConfig({ sessionToken, shareToken });
-          } catch (configError) {
+        if (familyConfigPromise) {
+          const configError = await familyConfigPromise;
+          if (configError) {
             this.error = configError?.message ?? "family config load failed";
             this.data = null;
             this.source = "";
@@ -245,6 +259,11 @@ export const usePortfolioStore = defineStore("portfolio", {
       }
       if (!json || !Array.isArray(json.ownerRules) || !json.birthDates) {
         throw new Error("family config response is invalid");
+      }
+      // A load that finishes after another path already published
+      // a config (e.g. the mock fallback) must not overwrite it.
+      if (this.familyConfig) {
+        return this.familyConfig;
       }
       setFamilyConfig(json);
       this.familyConfig = json;

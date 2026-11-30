@@ -68,6 +68,22 @@ describe("portfolio store", () => {
     expect(store.familyConfig).toEqual(DUMMY_FAMILY_CONFIG);
   });
 
+  it("does not overwrite a family config that is already published", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(successResponse(DUMMY_FAMILY_CONFIG)),
+    );
+
+    const store = usePortfolioStore();
+    const existing = { ownerRules: [], birthDates: { self: "1979-09-02" } };
+    store.familyConfig = existing;
+
+    const result = await store.fetchFamilyConfig({});
+    expect(result).toEqual(existing);
+    expect(store.familyConfig).toEqual(existing);
+    expect(store.familyConfig).not.toEqual(DUMMY_FAMILY_CONFIG);
+  });
+
   it("requests the recent scope first and records the returned scope", async () => {
     const payload = { breakdown: [], mfcfScope: "recent" };
     const dataFetch = vi.fn().mockResolvedValue(successResponse(payload));
@@ -320,7 +336,7 @@ describe("portfolio store", () => {
     const store = usePortfolioStore();
     await store.fetchPortfolio();
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(store.source).toBe("");
     expect(store.data).toBe(null);
     expect(store.error).toContain("CORS blocked API request");
@@ -352,7 +368,7 @@ describe("portfolio store", () => {
     await store.fetchPortfolio();
     await store.fetchPortfolio();
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(store.error).toContain("CORS blocked API request");
   });
 
@@ -447,9 +463,9 @@ describe("portfolio store", () => {
     expect(store.loading).toBe(true);
 
     const secondCall = store.fetchPortfolio();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     await secondCall;
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("handles payload in data property", async () => {
