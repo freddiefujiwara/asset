@@ -25,4 +25,10 @@ describe("RhythmStrip", () => {
     await wrapper.findAll(".rhythm-column")[2].trigger("click");
     expect(wrapper.find(".rhythm-caption").text()).toContain("大きな支出はありません");
   });
+
+  it("emits jump with the focused month from the caption button", async () => {
+    const wrapper = mount(RhythmStrip, { props: { rhythm } });
+    await wrapper.find(".rhythm-jump").trigger("click");
+    expect(wrapper.emitted("jump")[0][0]).toBe("2026-11");
+  });
 });
