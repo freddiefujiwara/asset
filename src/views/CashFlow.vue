@@ -3,6 +3,7 @@ import { formatYen } from "@/domain/format";
 import CopyButton from "@/components/CopyButton.vue";
 import CashFlowBarChart from "@/components/CashFlowBarChart.vue";
 import CashFlowTable from "@/components/CashFlowTable.vue";
+import IncomeChart from "@/components/IncomeChart.vue";
 import PieChart from "@/components/PieChart.vue";
 import { useCashFlowViewModel } from "@/features/cashFlow/useCashFlowViewModel";
 
@@ -41,6 +42,8 @@ const {
   getMonthlyMfcfJson,
   getPast12MonthSummaryJson,
   resetFilters,
+  incomeRows,
+  incomeLoading,
 } = useCashFlowViewModel();
 </script>
 
@@ -192,6 +195,50 @@ const {
       :sort-order="sortOrder"
       @sort="handleSort"
     />
+
+    <section v-if="incomeRows.length || incomeLoading" class="table-wrap">
+      <h2 class="section-title">収入の推移（源泉徴収票）</h2>
+      <p v-if="incomeLoading && !incomeRows.length" class="meta">読み込み中…</p>
+      <IncomeChart v-if="incomeRows.length" :rows="incomeRows" />
+      <table v-if="incomeRows.length">
+        <thead>
+          <tr>
+            <th>年</th><th>支払金額</th><th>手取り</th><th>支出</th><th>手取り−支出</th><th>給与所得控除後</th>
+            <th>所得控除合計</th><th>源泉徴収税額</th><th>社会保険料等</th><th>住民税（推計）</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in incomeRows" :key="row.year">
+            <td>{{ row.yearLabel }}（{{ row.year }}）</td>
+            <td class="amount-value">{{ formatYen(row.payment) }}</td>
+            <td class="amount-value">{{ formatYen(row.net) }}</td>
+            <td class="amount-value">{{ row.cashOut == null ? "—" : formatYen(row.cashOut) }}</td>
+            <td class="amount-value">{{ row.netMinusCashOut == null ? "—" : formatYen(row.netMinusCashOut) }}</td>
+            <td class="amount-value">{{ formatYen(row.afterDeduction) }}</td>
+            <td class="amount-value">{{ formatYen(row.deductionsTotal) }}</td>
+            <td class="amount-value">{{ formatYen(row.withholdingTax) }}</td>
+            <td class="amount-value">{{ formatYen(row.socialInsurance) }}</td>
+            <td class="amount-value">{{ row.residentTax ? formatYen(row.residentTax) : "—" }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p v-for="row in incomeRows.filter((r) => r.note)" :key="`note-${row.year}`" class="meta">
+        {{ row.year }}年: {{ row.note }}
+      </p>
+      <p
+        v-for="row in incomeRows.filter((r) => r.cashOut != null && r.cashOutMonths < 12)"
+        :key="`cash-${row.year}`"
+        class="meta"
+      >
+        {{ row.year }}年の支出は{{ row.cashOutMonths }}か月分です。
+      </p>
+      <p v-if="incomeRows.length" class="meta">
+        正本はデータフォルダのスプレッドシート「income」です。金額は源泉徴収票の印刷値です。
+        手取りは支払金額から社会保険料等・源泉徴収税額・住民税を差し引いた近似値です。住民税は源泉徴収票に含まれないため、前年の所得から標準税率で推計し、ふるさと納税の控除を反映した額を使っています。
+        支出は Money Forward の明細から年次集計した実支出で、振替（投資を含む）と二重計上になる流れを除き、特別な支出を含みます。明細のある年のみ表示します。
+        「手取り−支出」は、その年の手取りから支出を引いた額で、貯蓄や投資に回せた額の目安です。
+      </p>
+    </section>
   </section>
 </template>
 
