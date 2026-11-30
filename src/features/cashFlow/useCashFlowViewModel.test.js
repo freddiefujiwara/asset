@@ -70,6 +70,29 @@ describe("useCashFlowViewModel", () => {
     expect(vm.getMonthlyMfcfJson("2025-01")).toContain("2025-01-01");
   });
 
+  it("opens detail from a baseline face or a month difference", () => {
+    const vm = useCashFlowViewModel();
+    vm.openDetail({ largeCategory: "住宅", smallCategory: "ローン返済" });
+    expect(vm.activeTab.value).toBe("detail");
+    expect(vm.monthFilter.value).toBe("");
+    expect(vm.largeCategoryFilter.value).toBe("住宅");
+    expect(vm.smallCategoryFilter.value).toBe("ローン返済");
+    vm.openDetail({ month: "2025-01", largeCategory: "食費" });
+    expect(vm.monthFilter.value).toBe("2025-01");
+    expect(vm.smallCategoryFilter.value).toBe("");
+    vm.openDetail();
+    expect(vm.largeCategoryFilter.value).toBe("");
+  });
+
+  it("builds the baseline profile and the month comparison", () => {
+    const vm = useCashFlowViewModel();
+    expect(vm.baselineProfile.value).toHaveProperty("averages");
+    expect(vm.baselineProfile.value).toHaveProperty("fixedFaces");
+    expect(vm.baselineProfile.value).toHaveProperty("rhythm");
+    expect(vm.monthComparison.value?.month).toBe("2025-01");
+    expect(vm.monthComparison.value?.income).toBe(2000);
+  });
+
   it("limits copy target months to the displayed 12 months and returns all when fewer", () => {
     dataRef.value = {
       cashFlow: [

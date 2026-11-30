@@ -22,7 +22,6 @@ const {
   loading,
   error,
   reviewList,
-  showReviewCategory,
   monthFilter,
   typeFilter,
   largeCategoryFilter,
@@ -49,7 +48,12 @@ const {
   selectedMonth,
   monthKpis,
   monthlyConclusion,
+  baselineProfile,
+  monthComparison,
+  openDetail,
 } = useCashFlowViewModel();
+
+const signedYen = (yen) => `${yen > 0 ? "+" : ""}${formatYen(yen)}`;
 </script>
 
 <template>
@@ -86,11 +90,69 @@ const {
           ／ 特別支出 <span class="amount-value">{{ formatYen(monthlyConclusion.specialTotalYen) }}</span>（生活費とは別枠）
         </template>
       </p>
-      <p v-if="monthlyConclusion.isOver" class="meta">違うところの内訳は下の要確認リストから明細を確認できます。</p>
+      <p v-if="monthlyConclusion.isOver" class="meta">違うところは下の「いつもとの差」で確認できます。</p>
       <p v-else class="meta">確認は以上です。閉じて大丈夫です。</p>
     </div>
 
-    <div class="filter-section table-wrap">
+    <div class="table-wrap">
+      <h3 class="section-title">いつも（直近12か月平均・当月を除く）</h3>
+      <div class="card-grid">
+        <article class="card">
+          <h2>収入</h2>
+          <p class="is-positive amount-value">{{ formatYen(baselineProfile.averages.income) }}</p>
+        </article>
+        <article class="card">
+          <h2>支出</h2>
+          <p class="is-negative amount-value">{{ formatYen(baselineProfile.averages.expense) }}</p>
+        </article>
+        <article class="card">
+          <h2>純収支</h2>
+          <p :class="baselineProfile.averages.net >= 0 ? 'is-positive' : 'is-negative'" class="amount-value">
+            {{ formatYen(baselineProfile.averages.net) }}
+          </p>
+        </article>
+      </div>
+      <p class="meta">
+        支出の内訳: 固定費 <span class="amount-value">{{ formatYen(baselineProfile.averages.fixed) }}</span>
+        ／ 変動費 <span class="amount-value">{{ formatYen(baselineProfile.averages.variable) }}</span>
+        ／ 特別な支出 <span class="amount-value">{{ formatYen(baselineProfile.averages.special) }}</span>
+      </p>
+
+      <h4 class="sub-title">固定費の顔ぶれ</h4>
+      <ul class="review-list">
+        <li v-for="face in baselineProfile.fixedFaces.slice(0, 10)" :key="face.label">
+          <button type="button" class="review-item" @click="openDetail({ largeCategory: face.large, smallCategory: face.small })">
+            <span class="review-label">{{ face.label }}</span>
+            <span class="amount-value">月 {{ formatYen(face.monthlyAvgYen) }}</span>
+            <span class="meta">{{ baselineProfile.months.length }}か月中 {{ face.activeMonths }}か月</span>
+          </button>
+        </li>
+      </ul>
+
+      <h4 class="sub-title">年間のリズム（月ごとの大きな支出）</h4>
+      <ul class="rhythm-list meta">
+        <li v-for="row in baselineProfile.rhythm" :key="row.month">
+          <span class="rhythm-month">{{ monthLabel(row.month) }}</span>
+          <template v-if="row.items.length">
+            <button
+              v-for="item in row.items"
+              :key="`${item.date}-${item.name}`"
+              type="button"
+              class="rhythm-item"
+              @click="openDetail({ month: row.month, largeCategory: String(item.category ?? '').split('/')[0] })"
+            >
+              {{ item.name }} <span class="amount-value">{{ formatYen(item.amountYen) }}</span>
+            </button>
+          </template>
+          <span v-else>なし</span>
+        </li>
+      </ul>
+    </div>
+
+    <CashFlowBarChart :data="recentMonthlyData" :show-net="true" :averages="pastAverages" />
+
+    <div class="table-wrap">
+      <h3 class="section-title">いつもとの差</h3>
       <div class="filter-grid">
         <div class="filter-item">
           <label>月</label>
@@ -99,56 +161,50 @@ const {
           </select>
         </div>
       </div>
-    </div>
+      <p v-if="monthComparison?.isCurrentMonth" class="meta">当月は途中経過です。差は月末まで変わります。</p>
 
-    <div class="card-grid">
-      <article class="card">
-        <h2>合計収入</h2>
-        <p class="is-positive amount-value">{{ formatYen(monthKpis.income) }}</p>
-      </article>
-      <article class="card">
-        <h2>合計支出</h2>
-        <p class="is-negative amount-value">{{ formatYen(Math.abs(monthKpis.expense)) }}</p>
-      </article>
-      <article class="card">
-        <h2>純収支</h2>
-        <p :class="monthKpis.net >= 0 ? 'is-positive' : 'is-negative'" class="amount-value">
-          {{ formatYen(monthKpis.net) }}
-        </p>
-      </article>
-    </div>
+      <div class="card-grid">
+        <article class="card">
+          <h2>合計収入</h2>
+          <p class="is-positive amount-value">{{ formatYen(monthKpis.income) }}</p>
+        </article>
+        <article class="card">
+          <h2>合計支出</h2>
+          <p class="is-negative amount-value">{{ formatYen(Math.abs(monthKpis.expense)) }}</p>
+        </article>
+        <article class="card">
+          <h2>純収支</h2>
+          <p :class="monthKpis.net >= 0 ? 'is-positive' : 'is-negative'" class="amount-value">
+            {{ formatYen(monthKpis.net) }}
+          </p>
+        </article>
+      </div>
 
-    <CashFlowBarChart :data="recentMonthlyData" :show-net="true" :averages="pastAverages" />
+      <ul class="review-list">
+        <li v-for="category in (monthComparison?.categories ?? []).filter((c) => c.diffYen !== 0).slice(0, 10)" :key="category.label">
+          <button type="button" class="review-item" @click="openDetail({ month: selectedMonth, largeCategory: category.label })">
+            <span class="review-label">{{ category.label }}</span>
+            <span class="amount-value">{{ formatYen(category.monthYen) }}</span>
+            <span class="meta">
+              いつも {{ formatYen(category.averageYen) }}／差
+              <span class="amount-value">{{ signedYen(category.diffYen) }}</span>
+            </span>
+          </button>
+        </li>
+      </ul>
+      <p v-if="!(monthComparison?.categories ?? []).some((c) => c.diffYen !== 0)" class="meta">
+        いつもとの差があるカテゴリはありませんでした。
+      </p>
 
-    <div class="table-wrap review-section">
-      <h3 class="section-title">要確認リスト（{{ monthLabel(reviewList.month) }}・確定分）</h3>
-      <template v-if="reviewList.categories.length">
-        <p class="meta">基準（12か月平均）を+10%以上上回ったカテゴリです。クリックすると明細を表示します。</p>
-        <ul class="review-list">
-          <li v-for="category in reviewList.categories" :key="category.label">
-            <button type="button" class="review-item" @click="showReviewCategory(category.label)">
-              <span class="review-label">{{ category.label }}</span>
-              <span class="amount-value">{{ formatYen(category.monthYen) }}</span>
-              <span class="meta">
-                平均 {{ formatYen(category.averageYen) }}／超過
-                <span class="amount-value">{{ formatYen(category.excessYen) }}</span>
-                <template v-if="category.ratioPct !== null">（+{{ category.ratioPct }}%）</template>
-              </span>
-            </button>
-          </li>
-        </ul>
-      </template>
-      <p v-else class="meta">基準を大きく上回るカテゴリはありませんでした。</p>
-
-      <div v-if="reviewList.special.items.length" class="review-special">
+      <div v-if="monthComparison?.special.items.length" class="review-special">
         <h4>特別支出（生活費とは別枠）</h4>
         <p class="meta">
-          {{ monthLabel(reviewList.month) }}の特別支出は合計
-          <span class="amount-value">{{ formatYen(reviewList.special.totalYen) }}</span>
-          です。生活費の数字には含まれていません。
+          {{ monthLabel(selectedMonth) }}の特別支出は合計
+          <span class="amount-value">{{ formatYen(monthComparison.special.totalYen) }}</span>
+          です。
         </p>
         <ul class="meta review-special-list">
-          <li v-for="item in reviewList.special.items" :key="`${item.date}-${item.name}`">
+          <li v-for="item in monthComparison.special.items" :key="`${item.date}-${item.name}`">
             {{ item.date }} {{ item.name }}
             <span class="amount-value">{{ formatYen(item.amountYen) }}</span>
           </li>
@@ -328,6 +384,38 @@ const {
 .review-label {
   font-weight: 600;
 }
+.sub-title {
+  margin: 18px 0 8px;
+  font-size: 0.95rem;
+}
+.rhythm-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rhythm-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+.rhythm-month {
+  font-weight: 600;
+  min-width: 6.5em;
+}
+.rhythm-item {
+  border: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  padding: 0;
+  text-decoration: underline dotted;
+}
+
 .review-special {
   margin-top: 16px;
   border-top: 1px dashed var(--border);
