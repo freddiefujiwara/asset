@@ -1,10 +1,11 @@
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import {
   SESSION_TOKEN_STORAGE_KEY,
   usePortfolioStore,
 } from "@/stores/portfolio";
 import { useUiStore } from "@/stores/ui";
 import { formatShareExpiry } from "@/domain/share";
+import { buildReloadUrl, detectNewVersion } from "@/lib/versionCheck";
 
 const THEME_STORAGE_KEY = "asset-theme";
 const LEGACY_ID_TOKEN_STORAGE_KEY = "asset-google-id-token";
@@ -181,7 +182,34 @@ export function useAppShellViewModel() {
     document.head.appendChild(script);
   };
 
+  // 新しい版が配信されていたら知らせる（reader と同じ仕組み）。
+  // ホーム画面に追加したアプリでは開いた時点の JS が保持され続ける
+  // ため、起動時と前面復帰のときに、間隔を空けて配信中の HTML と
+  // 見比べる（lib/versionCheck）。
+  const updateAvailable = ref(false);
+  let lastVersionCheckAt = 0;
+  const VERSION_CHECK_INTERVAL_MS = 5 * 60_000;
+  const maybeCheckForNewVersion = async () => {
+    if (updateAvailable.value) return;
+    const now = Date.now();
+    if (now - lastVersionCheckAt < VERSION_CHECK_INTERVAL_MS) return;
+    lastVersionCheckAt = now;
+    if (await detectNewVersion()) updateAvailable.value = true;
+  };
+  // その場で最新版へ読み直す。クエリに時刻を付けて遷移し、
+  // キャッシュに残った古い HTML を確実に避ける（ハッシュは保たれる
+  // ため、一時アクセスリンクの共有トークンもそのまま引き継がれる）。
+  const applyAppUpdate = () => {
+    window.location.replace(buildReloadUrl());
+  };
+  const onVisibilityChange = () => {
+    if (document.visibilityState === "visible") maybeCheckForNewVersion();
+  };
+
   onMounted(() => {
+    maybeCheckForNewVersion();
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
     const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
     if (savedTheme === "light" || savedTheme === "dark") {
       theme.value = savedTheme;
@@ -196,6 +224,10 @@ export function useAppShellViewModel() {
 
     applyTheme(theme.value);
     document.documentElement.setAttribute("data-private", uiStore.privacyMode ? "on" : "off");
+  });
+
+  onUnmounted(() => {
+    document.removeEventListener("visibilitychange", onVisibilityChange);
   });
 
   watch(theme, (nextTheme) => {
@@ -248,6 +280,8 @@ export function useAppShellViewModel() {
     googleScriptError,
     googleButtonRoot,
     idToken,
+    updateAvailable,
+    applyAppUpdate,
     togglePrivacy,
     toggleTheme,
     refreshData,
