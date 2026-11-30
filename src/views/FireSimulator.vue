@@ -42,6 +42,7 @@ const {
   annualSimulationData,
   annualChartTabs,
   annualChartTab,
+  selectedSideFire,
   displayedAnnualData,
   displayedAnnotations,
   fireAchievementMonth,
@@ -351,8 +352,11 @@ const {
         {{ tab.label }}
       </button>
     </div>
-    <p v-if="annualChartTab !== 'default'" class="meta" style="margin-bottom: 8px;">
-      今すぐサイドFIREに切り替えた場合の推移です。継続収入は支出から差し引く形で計算しているため、給与収入のバーは出ません。
+    <p v-if="selectedSideFire && selectedSideFire.switchAge != null" class="meta" style="margin-bottom: 8px;">
+      {{ selectedSideFire.switchAge }}歳でサイドFIREに切り替えた場合の推移です。切り替えまでは通常勤務を続ける前提です。継続収入は切り替え後の支出から差し引く形で計算しているため、給与収入のバーは出ません。
+    </p>
+    <p v-else-if="selectedSideFire" class="meta" style="margin-bottom: 8px;">
+      この継続収入では、100歳まで資産が持つ切り替え時期が見込めませんでした。通常勤務を続けた場合の推移です。
     </p>
     <div class="main-visualization" style="margin-top: 0;">
       <FireSimulationChart :data="displayedAnnualData" :annotations="displayedAnnotations" />

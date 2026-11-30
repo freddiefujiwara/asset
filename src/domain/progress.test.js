@@ -151,10 +151,11 @@ describe("buildSideFireTrajectories", () => {
 });
 
 describe("buildSideFireAnnualSimulations", () => {
-  it("returns annual cash-flow data per income, richer incomes ending higher", () => {
+  const simulationParams = { ...baseParams, initialAssets: 40000000, riskAssets: 27000000 };
+
+  it("returns a switch age per income, richer incomes switching no later", () => {
     const simulations = buildSideFireAnnualSimulations({
-      portfolio,
-      baseParams,
+      simulationParams,
       annualIncomesYen: [4000000, 1000000],
     });
     expect(simulations).toHaveLength(2);
@@ -163,12 +164,37 @@ describe("buildSideFireAnnualSimulations", () => {
     expect(simulations[0].annualData[0].age).toBe(47);
     expect(simulations[0].annualData[0]).toHaveProperty("expenses");
     expect(simulations[0].annualData[0]).toHaveProperty("assets");
-    const at60 = (s) => s.annualData.find((row) => row.age === 60)?.assets ?? 0;
-    expect(at60(simulations[0])).toBeGreaterThan(at60(simulations[1]));
+    expect(simulations[0].switchAge).not.toBeNull();
+    expect(simulations[0].switchAge).toBeGreaterThanOrEqual(47);
+    if (simulations[1].switchAge != null) {
+      expect(simulations[0].switchAge).toBeLessThanOrEqual(simulations[1].switchAge);
+    }
+    // 切り替え年齢の年に、実際にFIRE状態へ入っていること。
+    const switchRow = simulations[0].annualData.find((row) => row.age === simulations[0].switchAge);
+    expect(switchRow.fireMonthInYear).not.toBeNull();
+  });
+
+  it("reports a null switch age when the income never makes it to age 100", () => {
+    const poorParams = { ...simulationParams, initialAssets: 1000000, riskAssets: 500000, monthlyIncome: 0 };
+    const [simulation] = buildSideFireAnnualSimulations({
+      simulationParams: poorParams,
+      annualIncomesYen: [1000000],
+    });
+    expect(simulation.switchAge).toBeNull();
+    expect(simulation.annualData.length).toBeGreaterThan(0);
+  });
+
+  it("tolerates simulationParams without postFireExtraExpense", () => {
+    const { postFireExtraExpense, ...rest } = simulationParams;
+    const [simulation] = buildSideFireAnnualSimulations({
+      simulationParams: rest,
+      annualIncomesYen: [3000000],
+    });
+    expect(simulation.annualData.length).toBeGreaterThan(0);
   });
 
   it("returns an empty list for no incomes", () => {
-    expect(buildSideFireAnnualSimulations({ portfolio, baseParams })).toEqual([]);
+    expect(buildSideFireAnnualSimulations({ simulationParams })).toEqual([]);
   });
 });
 
