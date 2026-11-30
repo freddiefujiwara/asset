@@ -11,6 +11,7 @@ import {
   buildAssetGoals,
   buildFireProgress,
   buildGoalChartData,
+  buildSideFireScenarios,
   buildProgressTrend,
   buildProjectionTrend,
   computeFireTargetAssetsYen,
@@ -61,6 +62,29 @@ describe("computeFireTargetAssetsYen", () => {
   it("never goes negative and tolerates missing portfolio", () => {
     expect(computeFireTargetAssetsYen({ totals: { assetsYen: 100 } })).toBe(0);
     expect(computeFireTargetAssetsYen(null)).toBe(0);
+  });
+});
+
+describe("buildSideFireScenarios", () => {
+  it("computes a run per income and matches buildFireProgress for the same income", () => {
+    const scenarios = buildSideFireScenarios({
+      portfolio,
+      baseParams,
+      annualIncomesYen: [3600000, 3000000, 2000000, 1000000],
+    });
+    expect(scenarios).toHaveLength(4);
+    expect(scenarios.map((s) => s.annualIncomeYen)).toEqual([3600000, 3000000, 2000000, 1000000]);
+    const progress = buildFireProgress({ portfolio, baseParams });
+    expect(scenarios[0].run).toEqual(progress.side);
+    // 収入が少ないほど到達は遅れる（到達月が増えるか、未到達になる）
+    const months = scenarios.map((s) => s.run.monthsToReach ?? Number.POSITIVE_INFINITY);
+    expect(months[1]).toBeGreaterThanOrEqual(months[0]);
+    expect(months[2]).toBeGreaterThanOrEqual(months[1]);
+    expect(months[3]).toBeGreaterThanOrEqual(months[2]);
+  });
+
+  it("returns an empty list for no incomes", () => {
+    expect(buildSideFireScenarios({ portfolio, baseParams })).toEqual([]);
   });
 });
 
