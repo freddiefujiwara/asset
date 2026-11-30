@@ -18,6 +18,7 @@ import {
   buildSideFireScenarios,
 } from "@/domain/progress";
 import { fireDate, formatMonths } from "@/features/fireSimulator/formatters";
+import { estimateGrossFromNetYen } from "@/domain/grossIncome";
 
 /**
  * FIRE進捗画面のビューモデル。
@@ -81,6 +82,7 @@ export function useFireProgressViewModel() {
       annualIncomesYen: incomesYen,
     }).map(({ annualIncomeYen, run }) => ({
       annualIncomeYen,
+      grossEstimateYen: estimateGrossFromNetYen(annualIncomeYen),
       isCurrentPremise: annualIncomeYen === currentIncomeYen,
       ...describeRun(run),
     }));
