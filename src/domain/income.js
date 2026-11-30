@@ -55,6 +55,8 @@ export function normalizeIncomeRows(payload) {
         net: payment - socialInsurance - withholdingTax,
         cashOut: cashOut ? cashOut.amount : null,
         cashOutMonths: cashOut ? cashOut.months : 0,
+        // 手取り−支出（その年に回せた額の目安）。支出の集計がある年のみ。
+        netMinusCashOut: cashOut ? payment - socialInsurance - withholdingTax - cashOut.amount : null,
         payer: String(row?.payer ?? ""),
         note: String(row?.note ?? ""),
       };

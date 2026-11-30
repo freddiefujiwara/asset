@@ -326,7 +326,7 @@ const monthLabel = (monthKey) => {
         <table v-if="incomeRows.length">
           <thead>
             <tr>
-              <th>年</th><th>支払金額</th><th>手取り</th><th>支出</th><th>給与所得控除後</th>
+              <th>年</th><th>支払金額</th><th>手取り</th><th>支出</th><th>手取り−支出</th><th>給与所得控除後</th>
               <th>所得控除合計</th><th>源泉徴収税額</th><th>社会保険料等</th>
             </tr>
           </thead>
@@ -336,6 +336,7 @@ const monthLabel = (monthKey) => {
               <td class="amount-value">{{ formatYen(row.payment) }}</td>
               <td class="amount-value">{{ formatYen(row.net) }}</td>
               <td class="amount-value">{{ row.cashOut == null ? "—" : formatYen(row.cashOut) }}</td>
+              <td class="amount-value">{{ row.netMinusCashOut == null ? "—" : formatYen(row.netMinusCashOut) }}</td>
               <td class="amount-value">{{ formatYen(row.afterDeduction) }}</td>
               <td class="amount-value">{{ formatYen(row.deductionsTotal) }}</td>
               <td class="amount-value">{{ formatYen(row.withholdingTax) }}</td>
@@ -357,6 +358,7 @@ const monthLabel = (monthKey) => {
           正本はデータフォルダのスプレッドシート「income」です。金額は源泉徴収票の印刷値です。
           手取りは支払金額から社会保険料等と源泉徴収税額を差し引いた近似値で、住民税は含まれていません。
           支出は Money Forward の明細から年次集計した実支出で、振替（投資を含む）と二重計上になる流れを除き、特別な支出を含みます。明細のある年のみ表示します。
+          「手取り−支出」は、その年の手取りから支出を引いた額で、貯蓄や投資に回せた額の目安です。
         </p>
       </section>
     </template>

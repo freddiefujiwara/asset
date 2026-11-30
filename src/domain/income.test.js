@@ -24,6 +24,7 @@ describe("normalizeIncomeRows", () => {
         net: 100,
         cashOut: null,
         cashOutMonths: 0,
+        netMinusCashOut: null,
         payer: "",
         note: "",
       },
@@ -63,6 +64,7 @@ describe("normalizeIncomeRows", () => {
       net: 12661788,
       cashOut: null,
       cashOutMonths: 0,
+      netMinusCashOut: null,
       payer: "サンプル株式会社",
       note: "メモ",
     });
@@ -84,6 +86,8 @@ describe("normalizeIncomeRows", () => {
     expect(rows[0].cashOutMonths).toBe(0);
     expect(rows[1].cashOut).toBe(4567890);
     expect(rows[1].cashOutMonths).toBe(12);
+    expect(rows[0].netMinusCashOut).toBeNull();
+    expect(rows[1].netMinusCashOut).toBe(200 - 4567890);
   });
 
   it("derives net as payment minus social insurance and withholding tax", () => {
