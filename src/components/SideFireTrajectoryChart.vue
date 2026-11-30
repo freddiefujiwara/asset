@@ -26,14 +26,22 @@ const ageRange = computed(() => {
   return { min: Math.min(...ages), max: Math.max(...ages) };
 });
 
-// 縦軸は500万円単位で切り上げて、目盛りがきりのよい金額になるようにする。
-const yMax = computed(() => {
-  const maxAssets = Math.max(
-    ...props.trajectories.flatMap((t) => t.yearly.map((p) => p.assetsYen)),
-    0,
-  );
-  return Math.max(5000000, Math.ceil(maxAssets / 5000000) * 5000000);
-});
+const maxAssets = computed(() =>
+  Math.max(...props.trajectories.flatMap((t) => t.yearly.map((p) => p.assetsYen)), 0),
+);
+
+// 目盛りは最大でも7本に抑え、刻みはきりのよい金額から選ぶ。
+const TICK_STEP_CANDIDATES = [
+  5000000, 10000000, 25000000, 50000000, 100000000, 250000000, 500000000, 1000000000,
+];
+const yStep = computed(
+  () => TICK_STEP_CANDIDATES.find((step) => step * 6 >= maxAssets.value) ?? 1000000000,
+);
+
+// 縦軸の上限は刻み単位で切り上げて、目盛りがきりのよい金額になるようにする。
+const yMax = computed(() =>
+  Math.max(yStep.value, Math.ceil(maxAssets.value / yStep.value) * yStep.value),
+);
 
 const x = (age) =>
   PADDING.left +
@@ -53,7 +61,7 @@ const formatManYen = (value) => `${Math.round(value / 10000).toLocaleString("ja-
 
 const yTicks = computed(() => {
   const ticks = [];
-  for (let value = 0; value <= yMax.value; value += 5000000) {
+  for (let value = 0; value <= yMax.value; value += yStep.value) {
     ticks.push({ value, label: formatManYen(value), y: y(value) });
   }
   return ticks;
