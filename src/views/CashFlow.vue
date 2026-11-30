@@ -4,7 +4,7 @@ import { formatYen } from "@/domain/format";
 import CopyButton from "@/components/CopyButton.vue";
 import CashFlowBarChart from "@/components/CashFlowBarChart.vue";
 import CashFlowTable from "@/components/CashFlowTable.vue";
-import CompositionBar from "@/components/CompositionBar.vue";
+import PlStatement from "@/components/PlStatement.vue";
 import DeviationBars from "@/components/DeviationBars.vue";
 import DrillPanel from "@/components/DrillPanel.vue";
 import FaceBars from "@/components/FaceBars.vue";
@@ -81,13 +81,6 @@ const rhythmTopCategory = (month) => {
 
 const signedYen = (yen) => `${yen > 0 ? "+" : ""}${formatYen(yen)}`;
 
-// 「いつも」の支出構成（積み上げバー用）。色は月次収支グラフと揃える。
-const compositionSegments = computed(() => [
-  { label: "固定費", value: baselineProfile.value.averages.fixed, color: "#38bdf8" },
-  { label: "変動費", value: baselineProfile.value.averages.variable, color: "#f59e0b" },
-  { label: "特別な支出", value: baselineProfile.value.averages.special, color: "#a855f7" },
-]);
-
 // 選んだ月と「いつも」の差（金額と率）。支出は絶対値で比べる。
 const monthDeltas = computed(() => {
   const base = baselineProfile.value.averages;
@@ -150,23 +143,7 @@ const hasDeviation = computed(() =>
 
     <div class="table-wrap">
       <h3 class="section-title">いつも（直近12か月平均・当月を除く）</h3>
-      <div class="card-grid">
-        <article class="card">
-          <h2>収入</h2>
-          <p class="is-positive amount-value">{{ formatYen(baselineProfile.averages.income) }}</p>
-        </article>
-        <article class="card">
-          <h2>支出</h2>
-          <p class="is-negative amount-value">{{ formatYen(baselineProfile.averages.expense) }}</p>
-        </article>
-        <article class="card">
-          <h2>純収支</h2>
-          <p :class="baselineProfile.averages.net >= 0 ? 'is-positive' : 'is-negative'" class="amount-value">
-            {{ formatYen(baselineProfile.averages.net) }}
-          </p>
-        </article>
-      </div>
-      <CompositionBar :segments="compositionSegments" />
+      <PlStatement :averages="baselineProfile.averages" />
 
       <h4 class="sub-title">固定費の顔ぶれ</h4>
       <FaceBars
