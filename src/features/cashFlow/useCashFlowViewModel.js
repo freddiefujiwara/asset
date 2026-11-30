@@ -13,8 +13,6 @@ import {
   summarizeReviewConclusion,
   buildBaselineProfile,
   buildMonthComparison,
-  getCategoryParts,
-  isCashOutEntry,
 } from "@/domain/cashFlow";
 import { getPast12MonthSummary } from "@/domain/fire";
 import { shiftMonthKey } from "@/domain/home";
@@ -140,37 +138,6 @@ export function useCashFlowViewModel() {
       : null,
   );
 
-  // 2: 掘る。タブを行き来せず、その場で開くパネルの中身を用意する。
-  // month がある場合（差から）はその月の明細、無い場合（顔ぶれから）は
-  // 「いつも」の窓（直近12か月）の明細。対象はバーと同じ定義の支出
-  // （isCashOutEntry）で、金額は絶対値・大きい順に並べる。
-  const drill = ref(null);
-  const openDrill = ({ anchor, month = "", largeCategory = "", smallCategory = "", averageYen = null } = {}) => {
-    const windowMonths = new Set(baselineProfile.value.months);
-    const entries = cashFlowRaw.value
-      .filter((row) => {
-        const rowMonth = String(row?.date ?? "").slice(0, 7);
-        if (month ? rowMonth !== month : !windowMonths.has(rowMonth)) return false;
-        if (!isCashOutEntry(row)) return false;
-        const { large, small } = getCategoryParts(row);
-        return large === largeCategory && (!smallCategory || small === smallCategory);
-      })
-      .map((row) => ({ date: row.date, name: row.name, amountYen: Math.abs(Number(row.amount ?? 0)) }))
-      .sort((a, b) => b.amountYen - a.amountYen);
-    drill.value = {
-      anchor,
-      month,
-      largeCategory,
-      smallCategory,
-      averageYen,
-      entries,
-      totalYen: entries.reduce((sum, entry) => sum + entry.amountYen, 0),
-    };
-  };
-  const closeDrill = () => {
-    drill.value = null;
-  };
-
   // 月次タブの数字は、フィルターではなく「選んだ月」で固定する。
   const monthRows = computed(() =>
     selectedMonth.value
@@ -291,9 +258,6 @@ export function useCashFlowViewModel() {
     baselineProfile,
     monthComparison,
     openDetail,
-    drill,
-    openDrill,
-    closeDrill,
     detailReturn,
     jumpToDetail,
     backToMonthly,
