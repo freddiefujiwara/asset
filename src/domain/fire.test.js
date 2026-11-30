@@ -41,7 +41,6 @@ describe("fire domain", () => {
       performFireSimulation: expect.any(Function),
       generateGrowthTable: expect.any(Function),
       generateAnnualSimulation: expect.any(Function),
-      runMonteCarloSimulation: expect.any(Function),
     });
   });
   describe("normalizeFireParams", () => {
