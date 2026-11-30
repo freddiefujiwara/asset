@@ -110,6 +110,15 @@ export function useAppShellViewModel() {
   };
 
   /**
+   * Refetch the portfolio data at the current scope (the header's
+   * refresh button). The store keeps the loaded scope, so a screen
+   * that upgraded to the full history stays on it.
+   */
+  const refreshData = () => {
+    portfolioStore.fetchPortfolio();
+  };
+
+  /**
    * Log out (revoking the owner session) and refresh data without it.
    */
   const logout = () => {
@@ -241,6 +250,7 @@ export function useAppShellViewModel() {
     idToken,
     togglePrivacy,
     toggleTheme,
+    refreshData,
     logout,
   };
 }

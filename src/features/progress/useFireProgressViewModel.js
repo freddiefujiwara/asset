@@ -36,6 +36,11 @@ export function useFireProgressViewModel() {
   const incomeLoading = computed(() => portfolioStore.incomeLoading);
   onMounted(() => {
     portfolioStore.fetchIncome();
+    // The progress assumptions (past-12-month living costs and
+    // income) are computed from every mfcf row, so a recent-scope
+    // dataset understates them. Upgrade to the full history like
+    // the cash flow and FIRE simulator screens do.
+    portfolioStore.ensureFullData();
   });
 
   const progress = computed(() =>
