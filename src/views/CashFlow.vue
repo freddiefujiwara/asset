@@ -13,6 +13,12 @@ const monthLabel = (monthKey) => {
   return `${year}年${Number(month)}月`;
 };
 
+const TABS = [
+  { id: "monthly", label: "月次" },
+  { id: "detail", label: "明細" },
+  { id: "yearly", label: "年次" },
+];
+
 const {
   loading,
   error,
@@ -27,23 +33,24 @@ const {
   sortKey,
   sortOrder,
   filteredCashFlow,
-  hasActiveFilters,
   kpis,
-  monthlyData,
   recentMonthlyData,
-  categoryPieData,
   pastAverages,
   uniqueMonths,
   copyTargetMonths,
   uniqueLargeCategories,
   uniqueSmallCategories,
   handleSort,
-  handleCategorySelect,
   getMonthlyMfcfJson,
   getPast12MonthSummaryJson,
   resetFilters,
   incomeRows,
   incomeLoading,
+  activeTab,
+  selectedMonth,
+  monthKpis,
+  monthCategoryPieData,
+  openDetailForCategory,
 } = useCashFlowViewModel();
 </script>
 
@@ -51,6 +58,66 @@ const {
   <section>
     <p v-if="loading">読み込み中…</p>
     <p v-if="error" class="error">{{ error }}</p>
+
+    <div class="owner-tabs" role="tablist" aria-label="キャッシュフローの切り替え">
+      <button
+        v-for="tab in TABS"
+        :key="tab.id"
+        type="button"
+        role="tab"
+        class="owner-tab"
+        :class="activeTab === tab.id ? 'is-active' : ''"
+        :aria-selected="activeTab === tab.id"
+        @click="activeTab = tab.id"
+      >
+        {{ tab.label }}
+      </button>
+    </div>
+
+    <template v-if="activeTab === 'monthly'">
+    <div class="filter-section table-wrap">
+      <div class="filter-grid">
+        <div class="filter-item">
+          <label>月</label>
+          <select v-model="selectedMonth">
+            <option v-for="m in uniqueMonths" :key="m" :value="m">{{ monthLabel(m) }}</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="card-grid">
+      <article class="card">
+        <h2>合計収入</h2>
+        <p class="is-positive amount-value">{{ formatYen(monthKpis.income) }}</p>
+      </article>
+      <article class="card">
+        <h2>合計支出</h2>
+        <p class="is-negative amount-value">{{ formatYen(Math.abs(monthKpis.expense)) }}</p>
+      </article>
+      <article class="card">
+        <h2>純収支</h2>
+        <p :class="monthKpis.net >= 0 ? 'is-positive' : 'is-negative'" class="amount-value">
+          {{ formatYen(monthKpis.net) }}
+        </p>
+      </article>
+      <article class="card">
+        <h2>振替合計</h2>
+        <p class="amount-value">{{ formatYen(monthKpis.transfers) }}</p>
+      </article>
+    </div>
+
+    <CashFlowBarChart :data="recentMonthlyData" :show-net="true" :averages="pastAverages" />
+
+    <div class="chart-grid">
+      <PieChart
+        title="カテゴリ別支出内訳"
+        :data="monthCategoryPieData"
+        :value-formatter="formatYen"
+        @select="openDetailForCategory"
+      />
+    </div>
+    <p class="meta">カテゴリを選ぶと、その月の明細を表示します。</p>
 
     <div class="table-wrap review-section">
       <h3 class="section-title">要確認リスト（{{ monthLabel(reviewList.month) }}・確定分）</h3>
@@ -92,7 +159,9 @@ const {
         </ul>
       </div>
     </div>
+    </template>
 
+    <template v-else-if="activeTab === 'detail'">
     <div class="filter-section table-wrap">
       <h3 class="section-title">フィルター</h3>
       <div class="filter-grid">
@@ -163,17 +232,6 @@ const {
       </article>
     </div>
 
-    <CashFlowBarChart :data="recentMonthlyData" :show-net="!hasActiveFilters" :averages="pastAverages" />
-
-    <div class="chart-grid">
-      <PieChart
-        title="カテゴリ別支出内訳"
-        :data="categoryPieData"
-        :value-formatter="formatYen"
-        @select="handleCategorySelect"
-      />
-    </div>
-
     <div class="table-wrap api-actions">
       <CopyButton
         label="📋 過去12ヶ月分のサマリをコピー"
@@ -195,7 +253,9 @@ const {
       :sort-order="sortOrder"
       @sort="handleSort"
     />
+    </template>
 
+    <template v-else-if="activeTab === 'yearly'">
     <section v-if="incomeRows.length || incomeLoading" class="table-wrap">
       <h2 class="section-title">収入の推移（源泉徴収票）</h2>
       <p v-if="incomeLoading && !incomeRows.length" class="meta">読み込み中…</p>
@@ -239,6 +299,7 @@ const {
         「手取り−支出」は、その年の手取りから支出を引いた額で、貯蓄や投資に回せた額の目安です。
       </p>
     </section>
+    </template>
   </section>
 </template>
 
