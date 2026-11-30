@@ -13,6 +13,7 @@ import {
   sortCashFlow,
   getExpenseType,
   isSpecialExpense,
+  isCashOutEntry,
   aggregateByType,
 } from "./cashFlow";
 
@@ -269,8 +270,8 @@ describe("cashFlow domain", () => {
         {
           month: "2026-01",
           income: 10000,
-          expense: 6000,
-          net: 4000,
+          expense: 3000,
+          net: 7000,
           fixed: 1000,
           variable: 2000,
           special: 0,
@@ -373,8 +374,8 @@ describe("cashFlow domain", () => {
         {
           month: "2026-01",
           income: 0,
-          expense: 105000,
-          net: -105000,
+          expense: 102000,
+          net: -102000,
           fixed: 0,
           variable: 2000,
           special: 100000,
@@ -391,6 +392,22 @@ describe("cashFlow domain", () => {
       expect(isSpecialExpense({ amount: -100, category: "特別な支出/旅行", isTransfer: true })).toBe(false);
       expect(isSpecialExpense({ amount: 100, category: "特別な支出/旅行", isTransfer: false })).toBe(false);
       expect(isSpecialExpense(null)).toBe(false);
+    });
+  });
+
+  describe("isCashOutEntry", () => {
+    it("counts fixed, variable and special expenses as cash-out", () => {
+      expect(isCashOutEntry({ amount: -100, category: "住宅/ローン返済", isTransfer: false })).toBe(true);
+      expect(isCashOutEntry({ amount: -100, category: "食費/外食", isTransfer: false })).toBe(true);
+      expect(isCashOutEntry({ amount: -100, category: "特別な支出/旅行", isTransfer: false })).toBe(true);
+    });
+    it("excludes transfers, income and classified exclusions", () => {
+      expect(isCashOutEntry({ amount: -100, category: "食費/外食", isTransfer: true })).toBe(false);
+      expect(isCashOutEntry({ amount: 100, category: "収入/給与", isTransfer: false })).toBe(false);
+      expect(isCashOutEntry({ amount: -100, category: "カード引き落とし", isTransfer: false })).toBe(false);
+      expect(isCashOutEntry({ amount: -100, category: "その他/仕送り", isTransfer: false })).toBe(false);
+      expect(isCashOutEntry({ amount: -100, category: "その他/事業投資", isTransfer: false })).toBe(false);
+      expect(isCashOutEntry(null)).toBe(false);
     });
   });
 
