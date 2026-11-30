@@ -68,6 +68,10 @@ describe("cashFlow domain", () => {
       expect(getExpenseType({ isTransfer: false, category: "その他/雑費", name: "SMART PARK 楽天市場店 マグセーフ カード ウォレット 財布" })).toBe("variable");
     });
 
+    it("classifies remittances as exclude, matching the yearly cash-out", () => {
+      expect(getExpenseType("その他/仕送り")).toBe("exclude");
+    });
+
     it("handles objects without category", () => {
       expect(getExpenseType({ isTransfer: false })).toBe("variable");
     });
