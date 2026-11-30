@@ -250,9 +250,10 @@ describe("cash flow aggregate properties", () => {
         let income = 0;
         let expense = 0;
         for (const month of months) {
-          // Documented invariant in aggregateByMonth: the four expense
-          // buckets always add back up to the month's expense.
-          expect(month.fixed + month.variable + month.special + month.exclude).toBe(month.expense);
+          // Documented invariant in aggregateByMonth: the cash-out
+          // buckets (fixed + variable + special) add back up to the
+          // month's expense; the exclude bucket stays outside it.
+          expect(month.fixed + month.variable + month.special).toBe(month.expense);
           income += month.income;
           expense += month.expense;
         }
