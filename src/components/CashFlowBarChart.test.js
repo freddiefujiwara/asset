@@ -25,7 +25,7 @@ describe('CashFlowBarChart', () => {
         averages: sampleAverages
       }
     });
-    expect(wrapper.find('.section-title').text()).toBe('月次収支推移');
+    expect(wrapper.find('.section-title').text()).toBe('月次収支推移（直近12か月）');
     expect(wrapper.findAll('rect')).toHaveLength(10); // (1 income + 4 expense: fixed/variable/special/exclude) * 2 months
   });
 
