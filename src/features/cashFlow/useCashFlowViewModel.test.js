@@ -77,6 +77,9 @@ describe("useCashFlowViewModel", () => {
     expect(vm.monthFilter.value).toBe("");
     expect(vm.largeCategoryFilter.value).toBe("住宅");
     expect(vm.smallCategoryFilter.value).toBe("ローン返済");
+    // 飛んだ先では金額の大きい支出が上に来る並びになる。
+    expect(vm.sortKey.value).toBe("amount");
+    expect(vm.sortOrder.value).toBe("asc");
     vm.openDetail({ month: "2025-01", largeCategory: "食費" });
     expect(vm.monthFilter.value).toBe("2025-01");
     expect(vm.smallCategoryFilter.value).toBe("");
@@ -119,6 +122,19 @@ describe("useCashFlowViewModel", () => {
     vm.openDrill({ anchor: "baseline", largeCategory: "住宅", smallCategory: "ローン返済" });
     expect(vm.drill.value.entries.map((entry) => entry.name)).toEqual(["past"]);
     expect(vm.drill.value.totalYen).toBe(3000);
+  });
+
+  it("sorts the jumped-to detail by amount so the biggest expense comes first", () => {
+    dataRef.value = {
+      cashFlow: [
+        { date: "2025-01-05", amount: -1000, isTransfer: false, category: "食費/食料品", name: "small" },
+        { date: "2025-01-06", amount: -9000, isTransfer: false, category: "食費/食料品", name: "big" },
+        { date: "2025-01-07", amount: -3000, isTransfer: false, category: "食費/食料品", name: "mid" },
+      ],
+    };
+    const vm = useCashFlowViewModel();
+    vm.openDetail({ month: "2025-01", largeCategory: "食費" });
+    expect(vm.filteredCashFlow.value.map((row) => row.name)).toEqual(["big", "mid", "small"]);
   });
 
   it("jumpToDetail remembers the monthly context and backToMonthly restores it", () => {
