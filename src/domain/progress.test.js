@@ -12,6 +12,7 @@ import {
   buildFireProgress,
   buildGoalChartData,
   buildSideFireScenarios,
+  buildSideFireTrajectories,
   buildProgressTrend,
   buildProjectionTrend,
   computeFireTargetAssetsYen,
@@ -85,6 +86,45 @@ describe("buildSideFireScenarios", () => {
 
   it("returns an empty list for no incomes", () => {
     expect(buildSideFireScenarios({ portfolio, baseParams })).toEqual([]);
+  });
+});
+
+describe("buildSideFireTrajectories", () => {
+  it("returns a yearly trajectory per income, richer incomes ending higher", () => {
+    const trajectories = buildSideFireTrajectories({
+      portfolio,
+      baseParams,
+      annualIncomesYen: [4000000, 1000000],
+    });
+    expect(trajectories).toHaveLength(2);
+    expect(trajectories[0].annualIncomeYen).toBe(4000000);
+    expect(trajectories[0].yearly.length).toBeGreaterThan(40);
+    expect(trajectories[0].yearly[0].age).toBe(47);
+    // この水準の資産では両シナリオとも100歳前に尽きるため、
+    // 尽きる年齢と途中（60歳）時点の資産で収入差を比べる。
+    const at60 = (t) => t.yearly.find((p) => p.age === 60)?.assetsYen ?? 0;
+    expect(at60(trajectories[0])).toBeGreaterThan(at60(trajectories[1]));
+    expect(trajectories[0].depletedAge ?? 101).toBeGreaterThan(
+      trajectories[1].depletedAge ?? 101,
+    );
+  });
+
+  it("reports the age when assets run out for a small portfolio", () => {
+    const smallPortfolio = {
+      totals: { assetsYen: 12000000, liabilitiesYen: 0, netWorthYen: 12000000 },
+      holdings: { cashLike: [], stocks: [], funds: [], pensions: [], points: [], liabilitiesDetail: [] },
+    };
+    const [trajectory] = buildSideFireTrajectories({
+      portfolio: smallPortfolio,
+      baseParams,
+      annualIncomesYen: [1000000],
+    });
+    expect(trajectory.depletedAge).not.toBeNull();
+    expect(trajectory.depletedAge).toBeGreaterThan(47);
+  });
+
+  it("returns an empty list for no incomes", () => {
+    expect(buildSideFireTrajectories({ portfolio, baseParams })).toEqual([]);
   });
 });
 
