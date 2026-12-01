@@ -6,6 +6,7 @@ export {
   buildYearStatement,
   buildYearCategoryDetails,
   listCashFlowYears,
+  buildMonthlyTrend,
 } from "./cashFlow/baseline";
 export { filterCashFlow, sortCashFlow } from "./cashFlow/filters";
 export {

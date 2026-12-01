@@ -13,6 +13,7 @@ import {
   buildYearStatement,
   buildYearCategoryDetails,
   listCashFlowYears,
+  buildMonthlyTrend,
   buildMonthlyAggregates,
 } from "@/domain/cashFlow";
 import { getPast12MonthSummary } from "@/domain/fire";
@@ -347,6 +348,17 @@ export function useCashFlowViewModel() {
     buildMonthCategoryDetails(monthlyAggregates.value, selectedMonth.value),
   );
 
+  // 月次タブ下部の推移グラフ（選んだ月までの直近12か月）。
+  const monthlyTrend = computed(() =>
+    buildMonthlyTrend(monthlyAggregates.value, selectedMonth.value),
+  );
+  // グラフのタップでその月へ移動する（前月・次月ボタンと同じ状態変更）。
+  const goToMonth = (month) => {
+    if (monthlyAggregates.value.some((row) => row.month === month)) {
+      selectedMonth.value = month;
+    }
+  };
+
   // 年次タブの収支。月別集計を年単位にまとめ直したもので、「いつも」は
   // 同じ月がそろっている年の直近5年の平均（domain 側で計算）。
   const yearStatement = computed(() =>
@@ -621,6 +633,8 @@ export function useCashFlowViewModel() {
     goNextMonth,
     baselineProfile,
     monthDetails,
+    monthlyTrend,
+    goToMonth,
     selectedYear,
     availableYears,
     yearStatement,

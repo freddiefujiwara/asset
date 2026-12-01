@@ -184,6 +184,28 @@ describe("useCashFlowViewModel", () => {
     expect(vm.monthDetails.value.income).toEqual([]);
   });
 
+  it("monthlyTrend ends at the selected month and goToMonth moves the selection", () => {
+    dataRef.value = {
+      cashFlow: [],
+      cashFlowMonthly: [
+        { month: "2025-01", income: 100, fixed: 10, variable: 0, special: 0, categories: {} },
+        { month: "2025-02", income: 200, fixed: 20, variable: 0, special: 0, categories: {} },
+        { month: "2025-03", income: 300, fixed: 30, variable: 0, special: 0, categories: {} },
+      ],
+    };
+    const vm = createVm();
+    vm.selectedMonth.value = "2025-02";
+    expect(vm.monthlyTrend.value).toEqual([
+      { month: "2025-01", income: 100, expense: 10, net: 90 },
+      { month: "2025-02", income: 200, expense: 20, net: 180 },
+    ]);
+    vm.goToMonth("2025-03");
+    expect(vm.selectedMonth.value).toBe("2025-03");
+    expect(vm.monthlyTrend.value.at(-1).month).toBe("2025-03");
+    vm.goToMonth("2030-01");
+    expect(vm.selectedMonth.value).toBe("2025-03");
+  });
+
   it("openDetailTab always starts from the plain detail view", async () => {
     const vm = createVm();
     vm.activeTab.value = "detail";

@@ -215,3 +215,27 @@ export function buildYearCategoryDetails(aggregates, year) {
   }
   return details;
 }
+
+/**
+ * 月次タブ下部の推移グラフ用に、対象月までの直近 count か月を
+ * 収入・支出合計・純収支の3値へ畳む。年次の IncomeChart が
+ * 年単位で見せる推移の、月単位版。
+ * @param {Array} aggregates 月別集計（月昇順）
+ * @param {string} endMonth 対象月（"YYYY-MM"）。集計に無い月は
+ *   その月の手前で切り、空配列を返す。
+ * @param {number} [count]
+ * @returns {Array<{month: string, income: number, expense: number, net: number}>}
+ *   月昇順。支出合計は fixed + variable + special。
+ */
+export function buildMonthlyTrend(aggregates, endMonth, count = 12) {
+  const rows = asRows(aggregates);
+  const endIndex = rows.findIndex((row) => row && row.month === endMonth);
+  if (endIndex < 0) {
+    return [];
+  }
+  return rows.slice(Math.max(0, endIndex - count + 1), endIndex + 1).map((row) => {
+    const income = row.income || 0;
+    const expense = (row.fixed || 0) + (row.variable || 0) + (row.special || 0);
+    return { month: row.month, income, expense, net: income - expense };
+  });
+}
