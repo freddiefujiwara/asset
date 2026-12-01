@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { formatSignedYen, formatYen } from "@/domain/format";
 
 // 選んだ月の収支を損益計算書（P/L）の形で見せる部品。
@@ -7,19 +7,33 @@ import { formatSignedYen, formatYen } from "@/domain/format";
 // 各行の下に「いつも」の額と差を出す。
 // 4区分（収入・固定費・変動費・特別な支出）の行はタップで開き、
 // その月のカテゴリ別内訳（details）をアコーディオンで見せる。
-// 内訳のカテゴリを押すと select（ラベル）を emit し、明細への遷移は親に任せる。
+// 内訳のカテゴリを押すと select（区分とラベル）を emit し、明細への遷移は親に任せる。
+// 開閉状態は expandedKey で親と同期できる（v-model:expanded-key）。
+// 渡されない場合はこの部品の中で閉じた状態から始める。
 const props = defineProps({
   totals: { type: Object, required: true },
   averages: { type: Object, required: true },
   details: { type: Object, default: () => ({}) },
+  expandedKey: { type: String, default: undefined },
 });
 
-const emit = defineEmits(["select"]);
+const emit = defineEmits(["select", "update:expandedKey"]);
 
-const expandedKey = ref(null);
+const internalExpandedKey = ref(props.expandedKey ?? null);
+watch(
+  () => props.expandedKey,
+  (value) => {
+    if (value !== undefined) {
+      internalExpandedKey.value = value || null;
+    }
+  },
+);
+const expandedKey = computed(() => internalExpandedKey.value);
 const isExpandable = (row) => Array.isArray(props.details[row.key]);
 const toggle = (row) => {
-  expandedKey.value = expandedKey.value === row.key ? null : row.key;
+  const next = expandedKey.value === row.key ? null : row.key;
+  internalExpandedKey.value = next;
+  emit("update:expandedKey", next ?? "");
 };
 const catMax = (row) =>
   Math.max(0, ...(props.details[row.key] ?? []).map((cat) => Math.max(cat.monthYen, cat.averageYen)));
@@ -75,7 +89,7 @@ const deltaClass = (row) => {
         <span class="pl-diff" :class="deltaClass(row)">{{ formatSignedYen(row.value - row.average) }}</span>
       </p>
       <div v-if="isExpandable(row) && expandedKey === row.key" class="pl-detail">
-        <div v-for="cat in details[row.key]" :key="cat.label" class="pl-cat" @click="emit('select', cat.label)">
+        <div v-for="cat in details[row.key]" :key="cat.label" class="pl-cat" @click="emit('select', { section: row.key, label: cat.label })">
           <div class="pl-row pl-cat-row">
             <span class="pl-label pl-cat-label">{{ cat.label }}</span>
             <span class="pl-bar">

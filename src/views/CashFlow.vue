@@ -44,6 +44,7 @@ const {
   incomeLoading,
   activeTab,
   selectedMonth,
+  plOpenSection,
   monthTotals,
   isCurrentMonth,
   canGoPrevMonth,
@@ -102,7 +103,7 @@ const back = () => backToMonthly();
       </div>
       <p v-if="isCurrentMonth" class="meta">当月は途中経過です。差は月末まで変わります。</p>
       <p class="meta">「いつも」は直近12か月（当月を除く）の月平均です。</p>
-      <PlStatement :totals="monthTotals" :averages="baselineProfile.averages" :details="monthDetails" @select="jumpToCategoryDetail" />
+      <PlStatement :totals="monthTotals" :averages="baselineProfile.averages" :details="monthDetails" v-model:expanded-key="plOpenSection" @select="jumpToCategoryDetail" />
     </div>
     </template>
 
