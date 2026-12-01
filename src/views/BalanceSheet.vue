@@ -74,117 +74,6 @@ const {
     <p v-if="loading">読み込み中…</p>
     <p v-if="error" class="error">{{ error }}</p>
 
-    <section class="card-grid">
-      <article class="card">
-        <h2>総資産</h2>
-        <p class="amount-value is-positive">{{ formatYen(assetSegments.totalAssetsYen) }}</p>
-        <p class="meta">保有資産の合計（この画面の集計）</p>
-      </article>
-      <article class="card">
-        <h2>FIRE対象資産</h2>
-        <p class="amount-value is-positive">{{ formatYen(assetSegments.fireTargetAssetsYen) }}</p>
-        <p class="meta">
-          総資産 − 大学資金 <span class="amount-value">{{ formatYen(assetSegments.universityFundYen) }}</span>（設定値）
-        </p>
-      </article>
-      <article class="card">
-        <h2>60歳前に使いやすい資産</h2>
-        <p class="amount-value is-positive">{{ formatYen(assetSegments.usableBefore60Yen) }}</p>
-        <p class="meta">
-          総資産 − {{ assetSegments.ageLockedLabel }} <span class="amount-value">{{ formatYen(assetSegments.ageLockedYen) }}</span>
-        </p>
-      </article>
-    </section>
-
-    <section class="table-wrap">
-      <h2 class="section-title">前月比（月次スナップショット）</h2>
-      <template v-if="balanceMonthlyChanges.available">
-        <table>
-          <thead>
-            <tr><th>項目</th><th>{{ monthLabel(balanceMonthlyChanges.month) }}</th><th>前月比</th></tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in balanceMonthlyChanges.rows" :key="row.key">
-              <td>{{ row.label }}</td>
-              <td class="amount-value">{{ formatYen(row.currentYen) }}</td>
-              <td class="amount-value">{{ formatSignedYen(row.diffYen) }}<template v-if="row.diffRatePct != null">（{{ formatSignedPercent(row.diffRatePct, 1) }}）</template></td>
-            </tr>
-          </tbody>
-        </table>
-        <p class="meta">月末時点のスナップショット（{{ monthLabel(balanceMonthlyChanges.previousMonth) }} → {{ monthLabel(balanceMonthlyChanges.month) }}）で比較しています。スナップショットは世帯全体の値です。</p>
-      </template>
-      <p v-else class="meta">来月から表示されます（月末スナップショットが2か月分たまると表示されます）。</p>
-    </section>
-
-    <template v-if="progressData && sideProgress">
-<section class="table-wrap">
-        <h2 class="section-title">推移グラフ</h2>
-        <GoalProgressChart
-          :actual-total="goalChart.actualTotal"
-          :actual-net="goalChart.actualNet"
-          :projected-total="goalChart.projectedTotal"
-          :projected-net="goalChart.projectedNet"
-          :goal-yen="goalChart.goalYen"
-          :full-required-assets-yen="goalChart.fullRequiredAssetsYen"
-          :side-required-assets-yen="goalChart.sideRequiredAssetsYen"
-        />
-        <p class="meta">
-          実績は月次スナップショット、見込みは現在の前提でのシミュレーションです。
-          完全FIRE・サイドFIREの必要資産ラインは、現在の前提で計算した必要資産（固定）です。
-        </p>
-      </section>
-
-<section class="table-wrap">
-        <h2 class="section-title">推移（到達率と到達見込み）</h2>
-        <template v-if="hasAnyTrend">
-          <table>
-            <thead>
-              <tr>
-                <th>月</th><th>FIRE対象資産</th><th>到達率</th>
-                <th>到達見込み（サイドFIRE）</th><th>到達見込み（完全FIRE）</th>
-                <th>到達見込み（金融資産1億円）</th><th>到達見込み（純金融資産1億円）</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="row in trendRows" :key="row.month">
-                <td>{{ monthLabel(row.month) }}</td>
-                <td class="amount-value">{{ formatYen(row.fireTargetAssetsYen) }}</td>
-                <td>{{ row.progressRate != null ? `${(row.progressRate * 100).toFixed(1)}%` : "—" }}</td>
-                <td>{{ row.sideProjectedLabel }}</td>
-                <td>{{ row.fullProjectedLabel }}</td>
-                <td>{{ row.totalGoalProjectedLabel }}</td>
-                <td>{{ row.netGoalProjectedLabel }}</td>
-              </tr>
-            </tbody>
-          </table>
-          <p v-if="sideDeltaLabel" class="meta">サイドFIRE: {{ sideDeltaLabel }}</p>
-          <p v-if="fullDeltaLabel" class="meta">完全FIRE: {{ fullDeltaLabel }}</p>
-          <p v-if="totalGoalDeltaLabel" class="meta">金融資産1億円: {{ totalGoalDeltaLabel }}</p>
-          <p v-if="netGoalDeltaLabel" class="meta">純金融資産1億円: {{ netGoalDeltaLabel }}</p>
-          <p class="meta">到達率は、必要資産を現在の前提で計算した値で固定して比較しています。</p>
-          <p class="meta">
-            到達見込みは、各月の資産・収支（12か月平均）を現在の前提（利回り・月額投資など）で
-            エンジンに差し替えて振り返り計算したものです。前提が当時と異なるため、
-            当時の見込みそのものではありません。
-          </p>
-        </template>
-        <p v-else class="meta">
-          推移は来月から表示されます（月末スナップショットが2か月分たまると表示されます）。
-        </p>
-      </section>
-    </template>
-
-    <section v-if="largestHolding" class="table-wrap">
-      <h2 class="section-title">集中の確認</h2>
-      <p class="meta">
-        最大の保有銘柄は {{ largestHolding.categoryTitle }}「{{ largestHolding.name }}」で
-        <span class="amount-value">{{ formatYen(largestHolding.amountYen) }}</span>、
-        リスク資産（<span class="amount-value">{{ formatYen(largestHolding.riskAssetsTotalYen) }}</span>）の
-        <strong>{{ largestHolding.ratioOfRiskAssetsPct !== null ? `${largestHolding.ratioOfRiskAssetsPct.toFixed(1)}%` : "-" }}</strong>
-        を占めます（評価損益 <span class="amount-value">{{ formatSignedYen(largestHolding.profitYen) }}</span>）。
-        偏りの確認用で、売買の指示ではありません。
-      </p>
-    </section>
 
     <section class="table-wrap">
       <div class="header-with-action">
@@ -194,6 +83,19 @@ const {
           :copy-value="getMappedAssetStatusJson"
           disabled-on-privacy
         />
+      </div>
+      <div class="summary-row">
+        <span>総資産: <strong class="amount-value is-positive">{{ formatYen(assetSegments.totalAssetsYen) }}</strong></span>
+        <span>
+          FIRE対象資産:
+          <strong class="amount-value is-positive">{{ formatYen(assetSegments.fireTargetAssetsYen) }}</strong>
+          （総資産 − 大学資金 <span class="amount-value">{{ formatYen(assetSegments.universityFundYen) }}</span>（設定値））
+        </span>
+        <span>
+          60歳前に使いやすい資産:
+          <strong class="amount-value is-positive">{{ formatYen(assetSegments.usableBefore60Yen) }}</strong>
+          （総資産 − {{ assetSegments.ageLockedLabel }} <span class="amount-value">{{ formatYen(assetSegments.ageLockedYen) }}</span>）
+        </span>
       </div>
       <div class="owner-tabs" role="tablist" aria-label="表示対象の切り替え">
         <button
@@ -369,6 +271,96 @@ const {
         :is-liability="config.isLiability"
       />
       <p class="back-top-wrap"><a href="#balance-sheet-top">↑ トップへ戻る</a></p>
+    </section>
+
+    <section class="table-wrap">
+      <h2 class="section-title">前月比（月次スナップショット）</h2>
+      <template v-if="balanceMonthlyChanges.available">
+        <table>
+          <thead>
+            <tr><th>項目</th><th>{{ monthLabel(balanceMonthlyChanges.month) }}</th><th>前月比</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in balanceMonthlyChanges.rows" :key="row.key">
+              <td>{{ row.label }}</td>
+              <td class="amount-value">{{ formatYen(row.currentYen) }}</td>
+              <td class="amount-value">{{ formatSignedYen(row.diffYen) }}<template v-if="row.diffRatePct != null">（{{ formatSignedPercent(row.diffRatePct, 1) }}）</template></td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="meta">月末時点のスナップショット（{{ monthLabel(balanceMonthlyChanges.previousMonth) }} → {{ monthLabel(balanceMonthlyChanges.month) }}）で比較しています。スナップショットは世帯全体の値です。</p>
+      </template>
+      <p v-else class="meta">来月から表示されます（月末スナップショットが2か月分たまると表示されます）。</p>
+    </section>
+
+    <template v-if="progressData && sideProgress">
+<section class="table-wrap">
+        <h2 class="section-title">推移グラフ</h2>
+        <GoalProgressChart
+          :actual-total="goalChart.actualTotal"
+          :actual-net="goalChart.actualNet"
+          :projected-total="goalChart.projectedTotal"
+          :projected-net="goalChart.projectedNet"
+          :goal-yen="goalChart.goalYen"
+          :full-required-assets-yen="goalChart.fullRequiredAssetsYen"
+          :side-required-assets-yen="goalChart.sideRequiredAssetsYen"
+        />
+        <p class="meta">
+          実績は月次スナップショット、見込みは現在の前提でのシミュレーションです。
+          完全FIRE・サイドFIREの必要資産ラインは、現在の前提で計算した必要資産（固定）です。
+        </p>
+      </section>
+
+<section class="table-wrap">
+        <h2 class="section-title">推移（到達率と到達見込み）</h2>
+        <template v-if="hasAnyTrend">
+          <table>
+            <thead>
+              <tr>
+                <th>月</th><th>FIRE対象資産</th><th>到達率</th>
+                <th>到達見込み（サイドFIRE）</th><th>到達見込み（完全FIRE）</th>
+                <th>到達見込み（金融資産1億円）</th><th>到達見込み（純金融資産1億円）</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in trendRows" :key="row.month">
+                <td>{{ monthLabel(row.month) }}</td>
+                <td class="amount-value">{{ formatYen(row.fireTargetAssetsYen) }}</td>
+                <td>{{ row.progressRate != null ? `${(row.progressRate * 100).toFixed(1)}%` : "—" }}</td>
+                <td>{{ row.sideProjectedLabel }}</td>
+                <td>{{ row.fullProjectedLabel }}</td>
+                <td>{{ row.totalGoalProjectedLabel }}</td>
+                <td>{{ row.netGoalProjectedLabel }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <p v-if="sideDeltaLabel" class="meta">サイドFIRE: {{ sideDeltaLabel }}</p>
+          <p v-if="fullDeltaLabel" class="meta">完全FIRE: {{ fullDeltaLabel }}</p>
+          <p v-if="totalGoalDeltaLabel" class="meta">金融資産1億円: {{ totalGoalDeltaLabel }}</p>
+          <p v-if="netGoalDeltaLabel" class="meta">純金融資産1億円: {{ netGoalDeltaLabel }}</p>
+          <p class="meta">到達率は、必要資産を現在の前提で計算した値で固定して比較しています。</p>
+          <p class="meta">
+            到達見込みは、各月の資産・収支（12か月平均）を現在の前提（利回り・月額投資など）で
+            エンジンに差し替えて振り返り計算したものです。前提が当時と異なるため、
+            当時の見込みそのものではありません。
+          </p>
+        </template>
+        <p v-else class="meta">
+          推移は来月から表示されます（月末スナップショットが2か月分たまると表示されます）。
+        </p>
+      </section>
+    </template>
+
+    <section v-if="largestHolding" class="table-wrap">
+      <h2 class="section-title">集中の確認</h2>
+      <p class="meta">
+        最大の保有銘柄は {{ largestHolding.categoryTitle }}「{{ largestHolding.name }}」で
+        <span class="amount-value">{{ formatYen(largestHolding.amountYen) }}</span>、
+        リスク資産（<span class="amount-value">{{ formatYen(largestHolding.riskAssetsTotalYen) }}</span>）の
+        <strong>{{ largestHolding.ratioOfRiskAssetsPct !== null ? `${largestHolding.ratioOfRiskAssetsPct.toFixed(1)}%` : "-" }}</strong>
+        を占めます（評価損益 <span class="amount-value">{{ formatSignedYen(largestHolding.profitYen) }}</span>）。
+        偏りの確認用で、売買の指示ではありません。
+      </p>
     </section>
 
     <ShareSessionCard v-if="portfolioStore.hasSession && !portfolioStore.shareMode" />
