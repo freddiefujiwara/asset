@@ -53,9 +53,19 @@ const {
   goPrevMonth,
   goNextMonth,
   baselineProfile,
+  openDetailTab,
   jumpToDetail,
   backToMonthly,
 } = useCashFlowViewModel();
+
+// 明細タブは、いつ開いても素の明細（全月・絞り込みなし）から始める。
+const selectTab = (tab) => {
+  if (tab.id === "detail") {
+    openDetailTab();
+  } else {
+    activeTab.value = tab.id;
+  }
+};
 
 // 明細へ飛ぶときは履歴を積む（ブラウザの戻る・「月次に戻る」で、
 // 見ていた月とスクロール位置に戻れる）。
@@ -80,7 +90,7 @@ const back = () => backToMonthly();
         class="owner-tab"
         :class="activeTab === tab.id ? 'is-active' : ''"
         :aria-selected="activeTab === tab.id"
-        @click="activeTab = tab.id"
+        @click="selectTab(tab)"
       >
         {{ tab.label }}
       </button>
