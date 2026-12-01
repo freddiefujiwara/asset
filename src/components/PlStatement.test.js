@@ -70,3 +70,55 @@ describe("PlStatement", () => {
     expect(wrapper.findAll(".pl-tick")).toHaveLength(0);
   });
 });
+
+describe("PlStatement accordion details", () => {
+  const details = {
+    income: [{ label: "給与", monthYen: 800_000, averageYen: 700_000, diffYen: 100_000 }],
+    fixed: [
+      { label: "住宅/ローン返済", monthYen: 200_000, averageYen: 180_000, diffYen: 20_000 },
+      { label: "通信費/携帯", monthYen: 5_000, averageYen: 6_000, diffYen: -1_000 },
+    ],
+    variable: [],
+    special: [],
+  };
+
+  it("内訳を渡さない場合は開閉できない", () => {
+    const wrapper = mount(PlStatement, { props: { totals, averages } });
+    expect(wrapper.find(".pl-chevron").exists()).toBe(false);
+  });
+
+  it("区分の行を押すとカテゴリ別内訳が開き、もう一度押すと閉じる", async () => {
+    const wrapper = mount(PlStatement, { props: { totals, averages, details } });
+    expect(wrapper.find(".pl-detail").exists()).toBe(false);
+    const rows = wrapper.findAll(".pl-row");
+    await rows[1].trigger("click"); // 固定費
+    const detail = wrapper.find(".pl-detail");
+    expect(detail.exists()).toBe(true);
+    expect(detail.text()).toContain("住宅/ローン返済");
+    expect(detail.text()).toContain("¥200,000");
+    expect(detail.text()).toContain("いつも");
+    const diffs = detail.findAll(".pl-diff");
+    // 固定費がいつもより多いのは悪い方向、いつもより少ないのは良い方向。
+    expect(diffs[0].text()).toBe("+¥20,000");
+    expect(diffs[0].classes()).toContain("is-bad");
+    expect(diffs[1].text()).toBe("-¥1,000");
+    expect(diffs[1].classes()).toContain("is-good");
+    await rows[1].trigger("click");
+    expect(wrapper.find(".pl-detail").exists()).toBe(false);
+  });
+
+  it("内訳が空の区分ではその旨を出す", async () => {
+    const wrapper = mount(PlStatement, { props: { totals, averages, details } });
+    const rows = wrapper.findAll(".pl-row");
+    await rows[2].trigger("click"); // 変動費
+    expect(wrapper.find(".pl-detail").text()).toContain("この月の内訳はありません");
+  });
+
+  it("合計と純収支の行は開閉できない", async () => {
+    const wrapper = mount(PlStatement, { props: { totals, averages, details } });
+    const rows = wrapper.findAll(".pl-row");
+    await rows[4].trigger("click"); // 支出合計
+    await rows[5].trigger("click"); // 純収支
+    expect(wrapper.find(".pl-detail").exists()).toBe(false);
+  });
+});

@@ -167,6 +167,23 @@ describe("useCashFlowViewModel", () => {
     );
   });
 
+  it("monthDetails follows the selected month", () => {
+    dataRef.value = {
+      cashFlow: [],
+      cashFlowMonthly: [
+        { month: "2025-01", income: 0, fixed: 100, variable: 0, special: 0, categories: { fixed: { "住宅/ローン返済": 100 } } },
+        { month: "2025-02", income: 0, fixed: 300, variable: 0, special: 0, categories: { fixed: { "住宅/ローン返済": 300 } } },
+      ],
+    };
+    const vm = createVm();
+    vm.selectedMonth.value = "2025-02";
+    // 「いつも」の窓は当月を除く直近12か月で、この2か月とも含む。平均は (100+300)/2。
+    expect(vm.monthDetails.value.fixed).toEqual([
+      { label: "住宅/ローン返済", monthYen: 300, averageYen: 200, diffYen: 100 },
+    ]);
+    expect(vm.monthDetails.value.income).toEqual([]);
+  });
+
   it("openDetailTab always starts from the plain detail view", async () => {
     const vm = createVm();
     vm.activeTab.value = "detail";

@@ -1,14 +1,28 @@
 <script setup>
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { formatSignedYen, formatYen } from "@/domain/format";
 
 // 選んだ月の収支を損益計算書（P/L）の形で見せる部品。
 // 棒はその月の実額（収入を100%として表す）、棒の中の縦線は「いつも」の位置。
 // 各行の下に「いつも」の額と差を出す。
+// 4区分（収入・固定費・変動費・特別な支出）の行はタップで開き、
+// その月のカテゴリ別内訳（details）をアコーディオンで見せる。
 const props = defineProps({
   totals: { type: Object, required: true },
   averages: { type: Object, required: true },
+  details: { type: Object, default: () => ({}) },
 });
+
+const expandedKey = ref(null);
+const isExpandable = (row) => Array.isArray(props.details[row.key]);
+const toggle = (row) => {
+  expandedKey.value = expandedKey.value === row.key ? null : row.key;
+};
+const catMax = (row) =>
+  Math.max(0, ...(props.details[row.key] ?? []).map((cat) => Math.max(cat.monthYen, cat.averageYen)));
+const catWidth = (row, cat) => `${catMax(row) ? (cat.monthYen / catMax(row)) * 100 : 0}%`;
+const catTickLeft = (row, cat) =>
+  catMax(row) && cat.averageYen > 0 ? `${(cat.averageYen / catMax(row)) * 100}%` : null;
 
 const pct = (value) =>
   props.totals.income > 0 ? (value / props.totals.income) * 100 : 0;
@@ -40,9 +54,12 @@ const deltaClass = (row) => {
       <p v-if="row.key === 'fixed'" class="pl-section">支出</p>
       <div
         class="pl-row"
-        :class="{ 'pl-indent': row.kind === 'expense', 'pl-subtotal': row.kind === 'subtotal', 'pl-net': row.kind === 'net' }"
+        :class="{ 'pl-indent': row.kind === 'expense', 'pl-subtotal': row.kind === 'subtotal', 'pl-net': row.kind === 'net', 'pl-clickable': isExpandable(row) }"
+        :role="isExpandable(row) ? 'button' : undefined"
+        :aria-expanded="isExpandable(row) ? expandedKey === row.key : undefined"
+        @click="isExpandable(row) && toggle(row)"
       >
-        <span class="pl-label">{{ row.label }}</span>
+        <span class="pl-label">{{ row.label }}<span v-if="isExpandable(row)" class="pl-chevron">{{ expandedKey === row.key ? "▾" : "▸" }}</span></span>
         <span class="pl-bar">
           <span class="pl-fill" :style="{ width: barWidth(row.value), background: row.color }" />
           <span v-if="tickLeft(row.average) !== null" class="pl-tick" :style="{ left: tickLeft(row.average) }" />
@@ -54,6 +71,24 @@ const deltaClass = (row) => {
         <span class="pl-usual">いつも {{ formatYen(row.average) }}</span>
         <span class="pl-diff" :class="deltaClass(row)">{{ formatSignedYen(row.value - row.average) }}</span>
       </p>
+      <div v-if="isExpandable(row) && expandedKey === row.key" class="pl-detail">
+        <template v-for="cat in details[row.key]" :key="cat.label">
+          <div class="pl-row pl-cat-row">
+            <span class="pl-label pl-cat-label">{{ cat.label }}</span>
+            <span class="pl-bar">
+              <span class="pl-fill" :style="{ width: catWidth(row, cat), background: row.color }" />
+              <span v-if="catTickLeft(row, cat) !== null" class="pl-tick" :style="{ left: catTickLeft(row, cat) }" />
+            </span>
+            <span class="pl-amount amount-value">{{ formatYen(cat.monthYen) }}</span>
+            <span />
+          </div>
+          <p class="pl-delta pl-cat-delta">
+            <span class="pl-usual">いつも {{ formatYen(cat.averageYen) }}</span>
+            <span class="pl-diff" :class="deltaClass({ value: cat.monthYen, average: cat.averageYen, goodWhenUp: row.goodWhenUp })">{{ formatSignedYen(cat.diffYen) }}</span>
+          </p>
+        </template>
+        <p v-if="!details[row.key].length" class="pl-cat-empty">この月の内訳はありません。</p>
+      </div>
     </template>
     <p class="pl-note">棒はその月の実額、棒の中の縦線はいつもの位置です。割合は収入を100%とした構成比で、純収支の割合が純収支率です。</p>
   </div>
@@ -140,6 +175,37 @@ const deltaClass = (row) => {
   padding-top: 10px;
   font-weight: 700;
   font-size: 1.05rem;
+}
+.pl-clickable {
+  cursor: pointer;
+}
+.pl-chevron {
+  margin-left: 0.35em;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.pl-detail {
+  margin: 2px 0 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border, rgba(128, 128, 128, 0.3));
+  border-radius: 8px;
+  display: grid;
+  gap: 6px;
+}
+.pl-cat-row {
+  font-size: 0.88rem;
+}
+.pl-cat-label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pl-cat-delta {
+  margin-top: -4px;
+}
+.pl-cat-empty {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
 }
 .pl-note {
   margin: 4px 0 0;
