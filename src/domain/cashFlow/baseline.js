@@ -218,7 +218,7 @@ export function buildYearCategoryDetails(aggregates, year) {
 
 /**
  * 月次タブ下部の推移グラフ用に、対象月までの直近 count か月を
- * 収入・支出合計・純収支の3値へ畳む。年次の IncomeChart が
+ * 収入・支出合計・純収支の3値へ畳む。年次の推移グラフが
  * 年単位で見せる推移の、月単位版。
  * @param {Array} aggregates 月別集計（月昇順）
  * @param {string} endMonth 対象月（"YYYY-MM"）。集計に無い月は

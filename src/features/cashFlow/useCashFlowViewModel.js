@@ -181,6 +181,24 @@ export function useCashFlowViewModel() {
   // （共有モードでも取得できる。GAS側は共有トークンでも action=income を返す）。
   const incomeRows = computed(() => store.income ?? []);
   const incomeLoading = computed(() => store.incomeLoading);
+
+  // 年次グラフ（TrendChart）の行。棒は支払金額と手取り−支出、
+  // 線は手取り・源泉徴収税額・社会保険料等・支出（年次側の系列定義は
+  // CashFlow.vue の YEAR_LINE_SERIES）。
+  const yearChartRows = computed(() =>
+    incomeRows.value.map((row) => ({
+      key: String(row.year),
+      label: String(row.year),
+      barPrimary: row.payment,
+      barSecondary: row.netMinusCashOut,
+      lines: {
+        net: row.net,
+        withholdingTax: row.withholdingTax,
+        socialInsurance: row.socialInsurance,
+        cashOut: row.cashOut,
+      },
+    })),
+  );
   onMounted(() => {
     store.fetchIncome();
   });
@@ -359,6 +377,21 @@ export function useCashFlowViewModel() {
     }
   };
 
+  // 月次グラフ（TrendChart）の行。棒は収入と支出合計、線は純収支
+  // （月次側の系列定義は CashFlow.vue の MONTH_LINE_SERIES）。
+  const monthlyChartRows = computed(() =>
+    monthlyTrend.value.map((row) => {
+      const [year, month] = row.month.split("-");
+      return {
+        key: row.month,
+        label: `${year}/${Number(month)}`,
+        barPrimary: row.income,
+        barSecondary: row.expense,
+        lines: { net: row.net },
+      };
+    }),
+  );
+
   // 年次タブの収支。月別集計を年単位にまとめ直したもので、「いつも」は
   // 同じ月がそろっている年の直近5年の平均（domain 側で計算）。
   const yearStatement = computed(() =>
@@ -469,6 +502,13 @@ export function useCashFlowViewModel() {
   };
   const goPrevYear = () => {
     if (canGoPrevYear.value) selectedYear.value = availableYears.value[selectedYearIndex.value + 1];
+  };
+  // グラフのタップでその年へ移動する（前年・次年ボタンと同じ状態変更）。
+  // 年次タブの対象外の年（集計が無い年）は移動しない。
+  const goToYear = (year) => {
+    if (availableYears.value.includes(String(year))) {
+      selectedYear.value = String(year);
+    }
   };
   const copyTargetMonths = computed(() => uniqueMonths.value.slice(0, MAX_COPY_TARGET_MONTHS));
   const uniqueLargeCategories = computed(() => getUniqueLargeCategories(cashFlowRaw.value));
@@ -622,6 +662,7 @@ export function useCashFlowViewModel() {
     resetFilters,
     incomeRows,
     incomeLoading,
+    yearChartRows,
     activeTab,
     selectedMonth,
     plOpenSection,
@@ -635,6 +676,7 @@ export function useCashFlowViewModel() {
     monthDetails,
     monthlyTrend,
     goToMonth,
+    monthlyChartRows,
     selectedYear,
     availableYears,
     yearStatement,
@@ -644,6 +686,7 @@ export function useCashFlowViewModel() {
     canGoNextYear,
     goPrevYear,
     goNextYear,
+    goToYear,
     isYearFilter,
     openMonthlyTab,
     openDetailTab,
