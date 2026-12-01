@@ -50,8 +50,9 @@ const deltaClass = (row) => {
         <span class="pl-amount amount-value">{{ formatYen(row.value) }}</span>
         <span class="pl-pct">{{ formatPct(row.value) }}</span>
       </div>
-      <p class="pl-delta" :class="deltaClass(row)">
-        いつも {{ formatYen(row.average) }} ・ 差 {{ formatSignedYen(row.value - row.average) }}
+      <p class="pl-delta">
+        <span class="pl-usual">いつも {{ formatYen(row.average) }}</span>
+        <span class="pl-diff" :class="deltaClass(row)">{{ formatSignedYen(row.value - row.average) }}</span>
       </p>
     </template>
     <p class="pl-note">棒はその月の実額、棒の中の縦線はいつもの位置です。割合は収入を100%とした構成比で、純収支の割合が純収支率です。</p>
@@ -109,15 +110,18 @@ const deltaClass = (row) => {
   font-variant-numeric: tabular-nums;
 }
 .pl-delta {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
   margin: -2px 0 4px;
   font-size: 0.8rem;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
-.pl-delta.is-good {
+.pl-diff.is-good {
   color: #22c55e;
 }
-.pl-delta.is-bad {
+.pl-diff.is-bad {
   color: #ef4444;
 }
 .pl-section {

@@ -46,16 +46,20 @@ describe("PlStatement", () => {
     expect(ticks).toHaveLength(6);
     // いつもの収入 900,000 は、その月の収入 1,000,000 に対して 90% の位置。
     expect(ticks[0].attributes("style")).toContain("left: 90%");
-    const deltas = wrapper.findAll(".pl-delta");
-    expect(deltas[0].text()).toContain("+¥100,000");
-    expect(deltas[0].classes()).toContain("is-good");
+    // 「いつも」は左に控えめに、差だけを右に色付きで出す。
+    const usuals = wrapper.findAll(".pl-usual");
+    expect(usuals[0].text()).toContain("いつも");
+    expect(usuals[0].text()).toContain("¥900,000");
+    const diffs = wrapper.findAll(".pl-diff");
+    expect(diffs[0].text()).toBe("+¥100,000");
+    expect(diffs[0].classes()).toContain("is-good");
     // 固定費は平均より多い＝悪い方向。
-    expect(deltas[1].text()).toContain("+¥50,000");
-    expect(deltas[1].classes()).toContain("is-bad");
+    expect(diffs[1].text()).toBe("+¥50,000");
+    expect(diffs[1].classes()).toContain("is-bad");
     // 変動費は平均と同じ。
-    expect(deltas[2].classes()).toContain("is-same");
+    expect(diffs[2].classes()).toContain("is-same");
     // 純収支も平均と同じ。
-    expect(deltas[5].classes()).toContain("is-same");
+    expect(diffs[5].classes()).toContain("is-same");
   });
 
   it("handles zero income without NaN percentages or ticks", () => {
