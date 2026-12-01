@@ -7,6 +7,7 @@ import { computed } from "vue";
  * rows は期間の昇順で、各行は
  * { key, label, barPrimary, barSecondary, lines: { 系列キー: 金額|null } }。
  * 棒・線とも null の値は描かない（線は値のある点同士を結ぶ）。
+ * 系列に dashed: true を付けると点線で描く（凡例も点線になる）。
  * 棒はマイナスなら0の線から下向きに伸ばす。
  * 各期間の領域をタップすると select（key）を親へ通知し、
  * selectedKey の期間は帯でハイライトする。
@@ -182,6 +183,7 @@ const yTicks = computed(() => {
         fill="none"
         :stroke="line.color"
         stroke-width="2"
+        :stroke-dasharray="line.dashed ? '5 4' : undefined"
       />
 
       <text
@@ -220,7 +222,7 @@ const yTicks = computed(() => {
         <span class="swatch" :style="{ background: BAR_SECONDARY_COLOR }"></span>{{ barSecondaryLabel }}
       </div>
       <div v-for="series in lineSeries" :key="`legend-${series.key}`" class="legend-item">
-        <span class="line" :style="{ borderBottom: `3px solid ${series.color}` }"></span>{{ series.label }}
+        <span class="line" :style="{ borderBottom: `3px ${series.dashed ? 'dashed' : 'solid'} ${series.color}` }"></span>{{ series.label }}
       </div>
     </div>
   </div>

@@ -224,7 +224,7 @@ export function buildYearCategoryDetails(aggregates, year) {
  * @param {string} endMonth 対象月（"YYYY-MM"）。集計に無い月は
  *   その月の手前で切り、空配列を返す。
  * @param {number} [count]
- * @returns {Array<{month: string, income: number, fixed: number, variable: number, special: number, expense: number, net: number}>}
+ * @returns {Array<{month: string, income: number, fixed: number, variable: number, special: number, expense: number, net: number, prevExpense: number|null}>}
  *   月昇順。支出合計は fixed + variable + special。内訳も返すのは、
  *   グラフの下に年次と同じ形のテーブルを出すため。
  */
@@ -234,12 +234,18 @@ export function buildMonthlyTrend(aggregates, endMonth, count = 12) {
   if (endIndex < 0) {
     return [];
   }
+  const expenseOf = (row) => (row.fixed || 0) + (row.variable || 0) + (row.special || 0);
+  const expenseByMonth = new Map(rows.map((row) => [row.month, expenseOf(row)]));
   return rows.slice(Math.max(0, endIndex - count + 1), endIndex + 1).map((row) => {
     const income = row.income || 0;
     const fixed = row.fixed || 0;
     const variable = row.variable || 0;
     const special = row.special || 0;
     const expense = fixed + variable + special;
-    return { month: row.month, income, fixed, variable, special, expense, net: income - expense };
+    // 前年同月（12か月前）の支出合計。グラフで当年の支出に重ねて
+    // 点線で比べるための値で、前年のデータが無い月は null。
+    const [year, monthPart] = row.month.split("-");
+    const prevExpense = expenseByMonth.get(`${Number(year) - 1}-${monthPart}`) ?? null;
+    return { month: row.month, income, fixed, variable, special, expense, net: income - expense, prevExpense };
   });
 }

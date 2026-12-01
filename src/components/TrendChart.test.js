@@ -76,3 +76,20 @@ describe("TrendChart", () => {
     expect(wrapper.find("svg").exists()).toBe(false);
   });
 });
+
+describe("TrendChart dashed series", () => {
+  it("draws the dashed series as a dashed polyline with a dashed legend swatch", () => {
+    const wrapper = mountChart({
+      lineSeries: [
+        { key: "net", label: "純収支", color: "#8b5cf6" },
+        { key: "cashOut", label: "支出", color: "#f59e0b", dashed: true },
+      ],
+    });
+    const polylines = wrapper.findAll("polyline");
+    expect(polylines[0].attributes("stroke-dasharray")).toBeUndefined();
+    expect(polylines[1].attributes("stroke-dasharray")).toBe("5 4");
+    const swatches = wrapper.findAll(".legend-item .line");
+    expect(swatches[0].attributes("style")).toContain("solid");
+    expect(swatches[1].attributes("style")).toContain("dashed");
+  });
+});
