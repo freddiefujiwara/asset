@@ -96,6 +96,18 @@ const encodedPathOf = (fullPath) => (fullPath ?? "").split(/[?#]/)[0];
 // # の前まで（パス＋クエリ）。?open= まで含めて URL を比べるために使う。
 const pathAndQueryOf = (fullPath) => (fullPath ?? "").split("#")[0];
 
+// 「パス＋クエリ」文字列を vue-router の location 形に直す。パスに
+// クエリ文字列を含めて渡すと vue-router がクエリを落としてしまうため、
+// クエリは必ず query フィールドに分けて渡す。
+const locationOf = (target, hash) => {
+  const [path, queryString] = target.split("?");
+  const location = { path, hash };
+  if (queryString) {
+    location.query = Object.fromEntries(new URLSearchParams(queryString));
+  }
+  return location;
+};
+
 function parseOpenParam(fullPath) {
   const query = (fullPath ?? "").split("#")[0].split("?")[1] ?? "";
   const token = query.split("&").find((part) => part.startsWith("open="));
@@ -247,7 +259,7 @@ export function useCashFlowViewModel() {
   const backToMonthly = () => {
     const month = monthFilter.value || selectedMonth.value;
     const path = buildCashFlowPath({ tab: "monthly", month, open: plOpenSection.value });
-    router.push({ path, hash: route.hash });
+    router.push(locationOf(path, route.hash));
   };
 
   // P/L のアコーディオンでカテゴリを押したときの遷移。選んだ月と
@@ -277,7 +289,7 @@ export function useCashFlowViewModel() {
       open,
     });
     if (path !== pathAndQueryOf(route.fullPath)) {
-      router.push({ path, hash: route.hash });
+      router.push(locationOf(path, route.hash));
     }
   };
 
@@ -455,7 +467,7 @@ export function useCashFlowViewModel() {
     if (target === pathAndQueryOf(route.fullPath)) {
       return;
     }
-    router.replace({ path: target, hash: route.hash });
+    router.replace(locationOf(target, route.hash));
   };
   watch(
     [

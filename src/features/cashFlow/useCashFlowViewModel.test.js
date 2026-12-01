@@ -394,7 +394,10 @@ describe("jumpToCategoryDetail", () => {
     vm.jumpToCategoryDetail({ section: "fixed", label: "食費/食料品" });
     const filter = `l:${encodeURIComponent("食費")}+s:${encodeURIComponent("食料品")}`;
     expect(push).toHaveBeenCalledWith(
-      expect.objectContaining({ path: `/cash-flow/detail/202502/${filter}/date-desc?open=fixed` }),
+      expect.objectContaining({
+        path: `/cash-flow/detail/202502/${filter}/date-desc`,
+        query: { open: "fixed" },
+      }),
     );
     expect(vm.plOpenSection.value).toBe("fixed");
   });
@@ -441,7 +444,7 @@ describe("plOpenSection URL state", () => {
     vm.plOpenSection.value = "fixed";
     await nextTick();
     expect(replace).toHaveBeenCalledWith(
-      expect.objectContaining({ path: "/cash-flow/202501?open=fixed" }),
+      expect.objectContaining({ path: "/cash-flow/202501", query: { open: "fixed" } }),
     );
     replace.mockClear();
     vm.plOpenSection.value = "";
@@ -468,7 +471,7 @@ describe("plOpenSection URL state", () => {
     push.mockClear();
     vm.backToMonthly();
     expect(push).toHaveBeenCalledWith(
-      expect.objectContaining({ path: "/cash-flow/202501?open=fixed" }),
+      expect.objectContaining({ path: "/cash-flow/202501", query: { open: "fixed" } }),
     );
   });
 
