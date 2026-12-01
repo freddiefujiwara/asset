@@ -21,7 +21,7 @@ const TABS = [
 
 // 推移グラフ（TrendChart）の折れ線系列。棒2本（青・水色）と線の色は
 // 年次・月次で共通で、系列の意味だけがタブごとに違う。
-const MONTH_LINE_SERIES = [{ key: "net", label: "純収支", color: "#8b5cf6" }];
+const MONTH_LINE_SERIES = [{ key: "expense", label: "支出合計", color: "#f59e0b" }];
 const YEAR_LINE_SERIES = [
   { key: "net", label: "手取り", color: "#8b5cf6" },
   { key: "withholdingTax", label: "源泉徴収税額", color: "#ef4444" },
@@ -64,6 +64,7 @@ const {
   baselineProfile,
   monthDetails,
   goToMonth,
+  monthlyTrend,
   monthlyChartRows,
   yearChartRows,
   goToYear,
@@ -135,8 +136,31 @@ const back = () => (isYearFilter.value ? backToYearly() : backToMonthly());
       <PlStatement :totals="monthTotals" :averages="baselineProfile.averages" :details="monthDetails" v-model:expanded-key="plOpenSection" @select="jumpToCategoryDetail" />
     </div>
     <section class="table-wrap">
-      <h2 class="section-title">直近12か月の推移</h2>
-      <TrendChart :rows="monthlyChartRows" :line-series="MONTH_LINE_SERIES" bar-primary-label="収入" bar-secondary-label="支出合計" :selected-key="selectedMonth" :step="500000" aria-label="直近12か月の収入・支出合計・純収支の推移グラフ" @select="goToMonth" />
+      <h2 class="section-title">収支の推移（直近12か月）</h2>
+      <TrendChart :rows="monthlyChartRows" :line-series="MONTH_LINE_SERIES" bar-primary-label="収入" bar-secondary-label="純収支" :selected-key="selectedMonth" :step="500000" aria-label="直近12か月の収入・支出合計・純収支の推移グラフ" @select="goToMonth" />
+      <table v-if="monthlyTrend.length">
+        <thead>
+          <tr>
+            <th>月</th><th>収入</th><th>支出合計</th><th>純収支</th><th>固定費</th><th>変動費</th><th>特別な支出</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in monthlyTrend" :key="row.month">
+            <td>{{ monthLabel(row.month) }}</td>
+            <td class="amount-value">{{ formatYen(row.income) }}</td>
+            <td class="amount-value">{{ formatYen(row.expense) }}</td>
+            <td class="amount-value">{{ formatYen(row.net) }}</td>
+            <td class="amount-value">{{ formatYen(row.fixed) }}</td>
+            <td class="amount-value">{{ formatYen(row.variable) }}</td>
+            <td class="amount-value">{{ formatYen(row.special) }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p v-if="monthlyTrend.length" class="meta">
+        正本は Money Forward の明細から月別に集計した実績です。
+        支出合計は固定費・変動費・特別な支出の合計で、振替（投資を含む）と二重計上になる流れは除きます。
+        「純収支」は、その月の収入から支出合計を引いた額で、貯蓄や投資に回せた額の目安です。
+      </p>
     </section>
     </template>
 

@@ -226,12 +226,12 @@ describe("buildMonthlyTrend", () => {
     const trend = buildMonthlyTrend(aggregates, "2026-11");
     expect(trend).toHaveLength(12);
     expect(trend[0].month).toBe("2025-12");
-    expect(trend.at(-1)).toEqual({ month: "2026-11", income: 1_000_000, expense: 500_000, net: 500_000 });
+    expect(trend.at(-1)).toEqual({ month: "2026-11", income: 1_000_000, fixed: 300_000, variable: 150_000, special: 50_000, expense: 500_000, net: 500_000 });
   });
 
   it("includes the current month when it is the target", () => {
     const trend = buildMonthlyTrend(aggregates, "2026-12");
-    expect(trend.at(-1)).toEqual({ month: "2026-12", income: 8_888_888, expense: 26_666_664, net: -17_777_776 });
+    expect(trend.at(-1)).toEqual({ month: "2026-12", income: 8_888_888, fixed: 8_888_888, variable: 8_888_888, special: 8_888_888, expense: 26_666_664, net: -17_777_776 });
   });
 
   it("returns fewer rows near the start of the data", () => {
@@ -253,8 +253,8 @@ describe("buildMonthlyTrend", () => {
   it("treats missing totals as zero", () => {
     const ragged = [{ month: "2026-01" }, { month: "2026-02", income: 100 }];
     expect(buildMonthlyTrend(ragged, "2026-02")).toEqual([
-      { month: "2026-01", income: 0, expense: 0, net: 0 },
-      { month: "2026-02", income: 100, expense: 0, net: 100 },
+      { month: "2026-01", income: 0, fixed: 0, variable: 0, special: 0, expense: 0, net: 0 },
+      { month: "2026-02", income: 100, fixed: 0, variable: 0, special: 0, expense: 0, net: 100 },
     ]);
   });
 });
