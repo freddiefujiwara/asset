@@ -49,3 +49,37 @@ export function buildBaselineProfile(aggregates, now = new Date()) {
 
   return { months, averages };
 }
+
+const DETAIL_BUCKETS = ["income", "fixed", "variable", "special"];
+
+/**
+ * 選んだ月のカテゴリ別内訳を作る（P/L のアコーディオン用）。
+ * 「いつも」は基準の窓（当月を除く直近12か月）での同じカテゴリの平均で、
+ * 窓に無い月は 0 として数える。並びはその月の金額の大きい順。
+ * @param {Array} aggregates 月別集計（月昇順）
+ * @param {string} month 対象月（"YYYY-MM"）
+ * @param {Date} [now]
+ * @returns {{income: Array, fixed: Array, variable: Array, special: Array}}
+ *   各要素は { label, monthYen, averageYen, diffYen }
+ */
+export function buildMonthCategoryDetails(aggregates, month, now = new Date()) {
+  const rows = asRows(aggregates);
+  const target = rows.find((row) => row && row.month === month) ?? null;
+  const windowRows = baselineWindowRows(rows, now);
+  const count = windowRows.length;
+  const details = {};
+  for (const bucket of DETAIL_BUCKETS) {
+    const categories = target?.categories?.[bucket] ?? {};
+    details[bucket] = Object.entries(categories)
+      .map(([label, monthYen]) => {
+        const total = windowRows.reduce(
+          (acc, row) => acc + (row.categories?.[bucket]?.[label] ?? 0),
+          0,
+        );
+        const averageYen = count ? Math.round(total / count) : 0;
+        return { label, monthYen, averageYen, diffYen: monthYen - averageYen };
+      })
+      .sort((a, b) => b.monthYen - a.monthYen);
+  }
+  return details;
+}

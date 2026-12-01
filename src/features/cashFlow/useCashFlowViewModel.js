@@ -9,6 +9,7 @@ import {
   getUniqueSmallCategories,
   sortCashFlow,
   buildBaselineProfile,
+  buildMonthCategoryDetails,
   buildMonthlyAggregates,
 } from "@/domain/cashFlow";
 import { getPast12MonthSummary } from "@/domain/fire";
@@ -238,6 +239,11 @@ export function useCashFlowViewModel() {
   // 「いつも」の姿（差を見るための基準）。窓は当月を除く直近12か月。
   const baselineProfile = computed(() => buildBaselineProfile(monthlyAggregates.value));
 
+  // P/L のアコーディオンで開く、選んだ月のカテゴリ別内訳。
+  const monthDetails = computed(() =>
+    buildMonthCategoryDetails(monthlyAggregates.value, selectedMonth.value),
+  );
+
   // 月次タブの数字は、フィルターではなく「選んだ月」の実額で固定する。
   const monthAggregate = computed(
     () => monthlyAggregates.value.find((row) => row.month === selectedMonth.value) ?? null,
@@ -453,6 +459,7 @@ export function useCashFlowViewModel() {
     goPrevMonth,
     goNextMonth,
     baselineProfile,
+    monthDetails,
     openMonthlyTab,
     openDetailTab,
     backToMonthly,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBaselineProfile } from "./baseline";
+import { buildBaselineProfile, buildMonthCategoryDetails } from "./baseline";
 
 const NOW = new Date(2026, 11, 1); // 2026-12-01（当月は 2026-12）
 const WINDOW = [
@@ -50,5 +50,63 @@ describe("buildBaselineProfile", () => {
     expect(profile.averages).toEqual({ income: 0, expense: 0, net: 0, fixed: 0, variable: 0, special: 0 });
     const onlyCurrent = buildBaselineProfile([null, aggRow("2026-12")], NOW);
     expect(onlyCurrent.months).toEqual([]);
+  });
+});
+
+describe("buildMonthCategoryDetails", () => {
+  const detailRow = (month, fixedCats) => ({
+    month,
+    income: 0,
+    fixed: 0,
+    variable: 0,
+    special: 0,
+    categories: { income: {}, fixed: fixedCats, variable: {}, special: {} },
+  });
+  // 窓は 2025-12〜2026-11（NOW の当月 2026-12 を除く）。対象月 2026-10 も窓に含まれる。
+  const rows = [
+    ...WINDOW.filter((m) => m !== "2026-10").map((m) => detailRow(m, { "住宅/ローン返済": 100_000 })),
+    detailRow("2026-10", { "住宅/ローン返済": 220_000, "通信費/携帯": 6_000 }),
+    detailRow("2026-12", { "住宅/ローン返済": 9_999_999 }),
+  ];
+
+  it("カテゴリ別の実額・いつも・差を金額の大きい順に返す", () => {
+    const details = buildMonthCategoryDetails(rows, "2026-10", NOW);
+    // ローンの平均 = (100,000×11 + 220,000) / 12 = 110,000。携帯は窓では対象月だけ。
+    expect(details.fixed).toEqual([
+      { label: "住宅/ローン返済", monthYen: 220_000, averageYen: 110_000, diffYen: 110_000 },
+      { label: "通信費/携帯", monthYen: 6_000, averageYen: 500, diffYen: 5_500 },
+    ]);
+    expect(details.income).toEqual([]);
+    expect(details.variable).toEqual([]);
+    expect(details.special).toEqual([]);
+  });
+
+  it("窓が空（当月だけ）の場合はいつもを0として差を出す", () => {
+    const details = buildMonthCategoryDetails(
+      [detailRow("2026-12", { "住宅/ローン返済": 120_000 })],
+      "2026-12",
+      NOW,
+    );
+    expect(details.fixed).toEqual([
+      { label: "住宅/ローン返済", monthYen: 120_000, averageYen: 0, diffYen: 120_000 },
+    ]);
+  });
+
+  it("集計に無い月は全区分とも空で返す", () => {
+    expect(buildMonthCategoryDetails(rows, "2024-01", NOW)).toEqual({
+      income: [],
+      fixed: [],
+      variable: [],
+      special: [],
+    });
+  });
+
+  it("データが無い場合も全区分とも空で返す", () => {
+    expect(buildMonthCategoryDetails(null, "2026-10", NOW)).toEqual({
+      income: [],
+      fixed: [],
+      variable: [],
+      special: [],
+    });
   });
 });

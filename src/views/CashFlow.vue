@@ -51,6 +51,7 @@ const {
   goPrevMonth,
   goNextMonth,
   baselineProfile,
+  monthDetails,
   openMonthlyTab,
   openDetailTab,
   backToMonthly,
@@ -100,7 +101,7 @@ const back = () => backToMonthly();
       </div>
       <p v-if="isCurrentMonth" class="meta">当月は途中経過です。差は月末まで変わります。</p>
       <p class="meta">「いつも」は直近12か月（当月を除く）の月平均です。</p>
-      <PlStatement :totals="monthTotals" :averages="baselineProfile.averages" />
+      <PlStatement :totals="monthTotals" :averages="baselineProfile.averages" :details="monthDetails" />
     </div>
     </template>
 

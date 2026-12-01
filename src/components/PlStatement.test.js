@@ -46,16 +46,20 @@ describe("PlStatement", () => {
     expect(ticks).toHaveLength(6);
     // いつもの収入 900,000 は、その月の収入 1,000,000 に対して 90% の位置。
     expect(ticks[0].attributes("style")).toContain("left: 90%");
-    const deltas = wrapper.findAll(".pl-delta");
-    expect(deltas[0].text()).toContain("+¥100,000");
-    expect(deltas[0].classes()).toContain("is-good");
+    // 「いつも」は左に控えめに、差だけを右に色付きで出す。
+    const usuals = wrapper.findAll(".pl-usual");
+    expect(usuals[0].text()).toContain("いつも");
+    expect(usuals[0].text()).toContain("¥900,000");
+    const diffs = wrapper.findAll(".pl-diff");
+    expect(diffs[0].text()).toBe("+¥100,000");
+    expect(diffs[0].classes()).toContain("is-good");
     // 固定費は平均より多い＝悪い方向。
-    expect(deltas[1].text()).toContain("+¥50,000");
-    expect(deltas[1].classes()).toContain("is-bad");
+    expect(diffs[1].text()).toBe("+¥50,000");
+    expect(diffs[1].classes()).toContain("is-bad");
     // 変動費は平均と同じ。
-    expect(deltas[2].classes()).toContain("is-same");
+    expect(diffs[2].classes()).toContain("is-same");
     // 純収支も平均と同じ。
-    expect(deltas[5].classes()).toContain("is-same");
+    expect(diffs[5].classes()).toContain("is-same");
   });
 
   it("handles zero income without NaN percentages or ticks", () => {
@@ -64,5 +68,57 @@ describe("PlStatement", () => {
     expect(wrapper.text()).toContain("0.0%");
     expect(wrapper.text()).not.toContain("NaN");
     expect(wrapper.findAll(".pl-tick")).toHaveLength(0);
+  });
+});
+
+describe("PlStatement accordion details", () => {
+  const details = {
+    income: [{ label: "給与", monthYen: 800_000, averageYen: 700_000, diffYen: 100_000 }],
+    fixed: [
+      { label: "住宅/ローン返済", monthYen: 200_000, averageYen: 180_000, diffYen: 20_000 },
+      { label: "通信費/携帯", monthYen: 5_000, averageYen: 6_000, diffYen: -1_000 },
+    ],
+    variable: [],
+    special: [],
+  };
+
+  it("内訳を渡さない場合は開閉できない", () => {
+    const wrapper = mount(PlStatement, { props: { totals, averages } });
+    expect(wrapper.find(".pl-chevron").exists()).toBe(false);
+  });
+
+  it("区分の行を押すとカテゴリ別内訳が開き、もう一度押すと閉じる", async () => {
+    const wrapper = mount(PlStatement, { props: { totals, averages, details } });
+    expect(wrapper.find(".pl-detail").exists()).toBe(false);
+    const rows = wrapper.findAll(".pl-row");
+    await rows[1].trigger("click"); // 固定費
+    const detail = wrapper.find(".pl-detail");
+    expect(detail.exists()).toBe(true);
+    expect(detail.text()).toContain("住宅/ローン返済");
+    expect(detail.text()).toContain("¥200,000");
+    expect(detail.text()).toContain("いつも");
+    const diffs = detail.findAll(".pl-diff");
+    // 固定費がいつもより多いのは悪い方向、いつもより少ないのは良い方向。
+    expect(diffs[0].text()).toBe("+¥20,000");
+    expect(diffs[0].classes()).toContain("is-bad");
+    expect(diffs[1].text()).toBe("-¥1,000");
+    expect(diffs[1].classes()).toContain("is-good");
+    await rows[1].trigger("click");
+    expect(wrapper.find(".pl-detail").exists()).toBe(false);
+  });
+
+  it("内訳が空の区分ではその旨を出す", async () => {
+    const wrapper = mount(PlStatement, { props: { totals, averages, details } });
+    const rows = wrapper.findAll(".pl-row");
+    await rows[2].trigger("click"); // 変動費
+    expect(wrapper.find(".pl-detail").text()).toContain("この月の内訳はありません");
+  });
+
+  it("合計と純収支の行は開閉できない", async () => {
+    const wrapper = mount(PlStatement, { props: { totals, averages, details } });
+    const rows = wrapper.findAll(".pl-row");
+    await rows[4].trigger("click"); // 支出合計
+    await rows[5].trigger("click"); // 純収支
+    expect(wrapper.find(".pl-detail").exists()).toBe(false);
   });
 });
