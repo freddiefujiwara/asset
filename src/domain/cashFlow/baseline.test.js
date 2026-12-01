@@ -226,12 +226,12 @@ describe("buildMonthlyTrend", () => {
     const trend = buildMonthlyTrend(aggregates, "2026-11");
     expect(trend).toHaveLength(12);
     expect(trend[0].month).toBe("2025-12");
-    expect(trend.at(-1)).toEqual({ month: "2026-11", income: 1_000_000, fixed: 300_000, variable: 150_000, special: 50_000, expense: 500_000, net: 500_000 });
+    expect(trend.at(-1)).toEqual({ month: "2026-11", income: 1_000_000, fixed: 300_000, variable: 150_000, special: 50_000, expense: 500_000, net: 500_000, prevExpense: 29_999_997 });
   });
 
   it("includes the current month when it is the target", () => {
     const trend = buildMonthlyTrend(aggregates, "2026-12");
-    expect(trend.at(-1)).toEqual({ month: "2026-12", income: 8_888_888, fixed: 8_888_888, variable: 8_888_888, special: 8_888_888, expense: 26_666_664, net: -17_777_776 });
+    expect(trend.at(-1)).toEqual({ month: "2026-12", income: 8_888_888, fixed: 8_888_888, variable: 8_888_888, special: 8_888_888, expense: 26_666_664, net: -17_777_776, prevExpense: 500_000 });
   });
 
   it("returns fewer rows near the start of the data", () => {
@@ -253,8 +253,24 @@ describe("buildMonthlyTrend", () => {
   it("treats missing totals as zero", () => {
     const ragged = [{ month: "2026-01" }, { month: "2026-02", income: 100 }];
     expect(buildMonthlyTrend(ragged, "2026-02")).toEqual([
-      { month: "2026-01", income: 0, fixed: 0, variable: 0, special: 0, expense: 0, net: 0 },
-      { month: "2026-02", income: 100, fixed: 0, variable: 0, special: 0, expense: 0, net: 100 },
+      { month: "2026-01", income: 0, fixed: 0, variable: 0, special: 0, expense: 0, net: 0, prevExpense: null },
+      { month: "2026-02", income: 100, fixed: 0, variable: 0, special: 0, expense: 0, net: 100, prevExpense: null },
     ]);
+  });
+});
+
+describe("buildMonthlyTrend prevExpense", () => {
+  it("aligns prevExpense to the same month of the previous year", () => {
+    const rows = [];
+    for (let i = 0; i < 26; i += 1) {
+      const d = new Date(2024, 10 + i, 1);
+      const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      rows.push(aggRow(month, { fixed: (i + 1) * 1000, variable: 0, special: 0 }));
+    }
+    const trend = buildMonthlyTrend(rows, "2026-11");
+    // 窓は 2025-12..2026-11。2025-12 の支出は 14,000、前年同月（2024-12）は 2,000。
+    expect(trend[0]).toMatchObject({ month: "2025-12", expense: 14_000, prevExpense: 2_000 });
+    // 2026-11 の支出は 25,000、前年同月（2025-11）は 13,000。
+    expect(trend.at(-1)).toMatchObject({ month: "2026-11", expense: 25_000, prevExpense: 13_000 });
   });
 });

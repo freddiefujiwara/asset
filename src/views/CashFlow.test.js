@@ -135,6 +135,6 @@ describe("CashFlow view: monthly trend box", () => {
     expect(trendSection.text()).toContain("¥500,000");
     // 凡例は年次と同じ役割（棒＝収入・純収支、線＝支出合計）。
     const legend = trendSection.findAll(".legend-item").map((item) => item.text());
-    expect(legend).toEqual(["収入", "純収支", "支出合計"]);
+    expect(legend).toEqual(["手取り", "手取り−支出", "支出（キャッシュアウト）", "前年の支出（キャッシュアウト）"]);
   });
 });

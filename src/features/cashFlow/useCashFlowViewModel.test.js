@@ -211,8 +211,8 @@ describe("useCashFlowViewModel", () => {
     const vm = createVm();
     vm.selectedMonth.value = "2025-02";
     expect(vm.monthlyTrend.value).toEqual([
-      { month: "2025-01", income: 100, fixed: 10, variable: 0, special: 0, expense: 10, net: 90 },
-      { month: "2025-02", income: 200, fixed: 20, variable: 0, special: 0, expense: 20, net: 180 },
+      { month: "2025-01", income: 100, fixed: 10, variable: 0, special: 0, expense: 10, net: 90, prevExpense: null },
+      { month: "2025-02", income: 200, fixed: 20, variable: 0, special: 0, expense: 20, net: 180, prevExpense: null },
     ]);
     vm.goToMonth("2025-03");
     expect(vm.selectedMonth.value).toBe("2025-03");
@@ -236,8 +236,8 @@ describe("useCashFlowViewModel", () => {
     const vm = createVm();
     vm.selectedMonth.value = "2025-02";
     expect(vm.monthlyChartRows.value).toEqual([
-      { key: "2025-01", label: "2025/1", barPrimary: 100, barSecondary: 90, lines: { expense: 10 } },
-      { key: "2025-02", label: "2025/2", barPrimary: 200, barSecondary: 180, lines: { expense: 20 } },
+      { key: "2025-01", label: "2025/1", barPrimary: 100, barSecondary: 90, lines: { expense: 10, prevExpense: null } },
+      { key: "2025-02", label: "2025/2", barPrimary: 200, barSecondary: 180, lines: { expense: 20, prevExpense: null } },
     ]);
     expect(vm.yearChartRows.value).toEqual([
       {
