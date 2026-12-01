@@ -1,4 +1,4 @@
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { usePortfolioData } from "@/composables/usePortfolioData";
 import {
@@ -225,26 +225,28 @@ export function useCashFlowViewModel() {
     activeTab.value = "detail";
   };
 
-  // 月次から明細へは履歴を積んで飛ぶ（ブラウザの戻るで、見ていた月と
-  // スクロール位置に戻れる）。「月次に戻る」も同じ戻り方をする。
-  // 明細 URL へ直接来たときは、明細の月の月次 URL へ進む。
-  let pushOnNextNavigate = false;
-  let jumpedFromMonthly = false;
+  // 月次から明細へは、明細 URL へ履歴を積んで遷移する（状態は URL から
+  // 復元される。ブラウザの戻るで、見ていた月とスクロール位置に戻れる）。
   const jumpToDetail = (params = {}) => {
-    jumpedFromMonthly = true;
-    pushOnNextNavigate = true;
-    openDetail(params);
-    // 状態が変わらず URL も変わらなかったら、積む予定だった push は取り消す。
-    nextTick(() => {
-      pushOnNextNavigate = false;
+    const path = buildCashFlowPath({
+      tab: "detail",
+      month: params.month ?? "",
+      filters: {
+        type: "",
+        large: params.largeCategory ?? "",
+        small: params.smallCategory ?? "",
+        search: "",
+        includeTransfers: includeTransfers.value,
+      },
+      sortKey: sortKey.value,
+      sortOrder: sortOrder.value,
     });
-  };
-  const backToMonthly = () => {
-    if (jumpedFromMonthly) {
-      jumpedFromMonthly = false;
-      router.back();
-      return;
+    if (path !== encodedPathOf(route.fullPath)) {
+      router.push({ path, hash: route.hash });
     }
+  };
+  // 「月次に戻る」は、明細で見ている月の月次 URL へ進む。
+  const backToMonthly = () => {
     const month = monthFilter.value || selectedMonth.value;
     router.push({ path: month ? `/cash-flow/${monthKeyToParam(month)}` : "/cash-flow", hash: route.hash });
   };
@@ -419,16 +421,9 @@ export function useCashFlowViewModel() {
       sortOrder: sortOrder.value,
     });
     if (target === encodedPathOf(route.fullPath)) {
-      pushOnNextNavigate = false;
       return;
     }
-    const location = { path: target, hash: route.hash };
-    if (pushOnNextNavigate) {
-      pushOnNextNavigate = false;
-      router.push(location);
-    } else {
-      router.replace(location);
-    }
+    router.replace({ path: target, hash: route.hash });
   };
   watch(
     [
@@ -447,9 +442,6 @@ export function useCashFlowViewModel() {
   );
   watch(() => route.fullPath, () => {
     applyRouteState();
-    if (activeTab.value !== "detail") {
-      jumpedFromMonthly = false;
-    }
   });
   applyRouteState();
   // データが既に手元にあり月が決まっている場合（入口 /cash-flow など）は、

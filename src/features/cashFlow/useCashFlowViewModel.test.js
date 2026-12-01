@@ -110,19 +110,35 @@ describe("useCashFlowViewModel", () => {
     expect(vm.largeCategoryFilter.value).toBe("");
   });
 
-  it("jumpToDetail pushes the detail URL and backToMonthly goes back in history", async () => {
+  it("jumpToDetail pushes the detail URL and the state follows the URL", async () => {
     const vm = createVm();
     vm.jumpToDetail({ month: "2025-01", largeCategory: "食費" });
+    const detailPath = `/cash-flow/detail/202501/l:${encodeURIComponent("食費")}/date-desc`;
+    expect(push).toHaveBeenCalledWith(expect.objectContaining({ path: detailPath }));
+    // URL が変わると、状態は URL から復元される。
+    routeRef.fullPath = detailPath;
+    await nextTick();
     expect(vm.activeTab.value).toBe("detail");
     expect(vm.monthFilter.value).toBe("2025-01");
     expect(vm.largeCategoryFilter.value).toBe("食費");
-    await nextTick();
-    expect(push).toHaveBeenCalledWith(
-      expect.objectContaining({ path: `/cash-flow/detail/202501/l:${encodeURIComponent("食費")}/date-desc` }),
-    );
-    expect(replace).not.toHaveBeenCalledWith(expect.objectContaining({ path: expect.stringContaining("/detail/") }));
+    // 「月次に戻る」は明細の月の月次 URL へ進む。
+    push.mockClear();
     vm.backToMonthly();
-    expect(back).toHaveBeenCalledTimes(1);
+    expect(push).toHaveBeenCalledWith(expect.objectContaining({ path: "/cash-flow/202501" }));
+    expect(back).not.toHaveBeenCalled();
+  });
+
+  it("jumpToDetail without params pushes the plain detail URL and skips a redundant push", async () => {
+    const vm = createVm();
+    vm.jumpToDetail();
+    expect(push).toHaveBeenCalledWith(
+      expect.objectContaining({ path: "/cash-flow/detail/all/all/date-desc" }),
+    );
+    routeRef.fullPath = "/cash-flow/detail/all/all/date-desc";
+    await nextTick();
+    push.mockClear();
+    vm.jumpToDetail();
+    expect(push).not.toHaveBeenCalled();
   });
 
   it("backToMonthly without a jump pushes the monthly URL of the detail month", () => {
