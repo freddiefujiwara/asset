@@ -4,7 +4,6 @@ import { formatYen } from "@/domain/format";
 import CopyButton from "@/components/CopyButton.vue";
 import CashFlowTable from "@/components/CashFlowTable.vue";
 import PlStatement from "@/components/PlStatement.vue";
-import FaceBars from "@/components/FaceBars.vue";
 import IncomeChart from "@/components/IncomeChart.vue";
 import { useCashFlowViewModel } from "@/features/cashFlow/useCashFlowViewModel";
 
@@ -46,33 +45,29 @@ const {
   activeTab,
   selectedMonth,
   monthTotals,
-  monthFaces,
   isCurrentMonth,
   canGoPrevMonth,
   canGoNextMonth,
   goPrevMonth,
   goNextMonth,
   baselineProfile,
+  openMonthlyTab,
   openDetailTab,
-  jumpToDetail,
   backToMonthly,
 } = useCashFlowViewModel();
 
-// 明細タブは、いつ開いても素の明細（全月・絞り込みなし）から始める。
+// 月次タブは入口（最新の月）から、明細タブは素の明細（全月・
+// 絞り込みなし）から、いつ開いても同じ状態で始める。
 const selectTab = (tab) => {
-  if (tab.id === "detail") {
+  if (tab.id === "monthly") {
+    openMonthlyTab();
+  } else if (tab.id === "detail") {
     openDetailTab();
   } else {
     activeTab.value = tab.id;
   }
 };
 
-// 明細へ飛ぶときは履歴を積む（ブラウザの戻る・「月次に戻る」で、
-// 見ていた月とスクロール位置に戻れる）。
-const jump = (params) => jumpToDetail(params);
-// 顔ぶれからは、月次で選んでいる月の明細へ飛ぶ（その月で絞り込まれた状態にする）。
-const jumpFace = (face) =>
-  jump({ month: selectedMonth.value, largeCategory: face.large, smallCategory: face.small });
 const back = () => backToMonthly();
 </script>
 
@@ -106,42 +101,6 @@ const back = () => backToMonthly();
       <p v-if="isCurrentMonth" class="meta">当月は途中経過です。差は月末まで変わります。</p>
       <p class="meta">「いつも」は直近12か月（当月を除く）の月平均です。</p>
       <PlStatement :totals="monthTotals" :averages="baselineProfile.averages" />
-
-      <h4 class="sub-title">収入の顔ぶれ</h4>
-      <FaceBars
-        v-if="monthFaces.incomeFaces.length"
-        :faces="monthFaces.incomeFaces.slice(0, 10)"
-        color="#22c55e"
-        invert
-        @select="jumpFace"
-      />
-      <p v-else class="meta">内訳はありません。</p>
-
-      <h4 class="sub-title">固定費の顔ぶれ</h4>
-      <FaceBars
-        v-if="monthFaces.fixedFaces.length"
-        :faces="monthFaces.fixedFaces.slice(0, 10)"
-        @select="jumpFace"
-      />
-      <p v-else class="meta">内訳はありません。</p>
-
-      <h4 class="sub-title">変動費の顔ぶれ</h4>
-      <FaceBars
-        v-if="monthFaces.variableFaces.length"
-        :faces="monthFaces.variableFaces.slice(0, 10)"
-        color="#f59e0b"
-        @select="jumpFace"
-      />
-      <p v-else class="meta">内訳はありません。</p>
-
-      <h4 class="sub-title">特別な支出の顔ぶれ</h4>
-      <FaceBars
-        v-if="monthFaces.specialFaces.length"
-        :faces="monthFaces.specialFaces.slice(0, 10)"
-        color="#a855f7"
-        @select="jumpFace"
-      />
-      <p v-else class="meta">内訳はありません。</p>
     </div>
     </template>
 

@@ -9,7 +9,6 @@ import {
   getUniqueSmallCategories,
   sortCashFlow,
   buildBaselineProfile,
-  buildMonthFaces,
   buildMonthlyAggregates,
 } from "@/domain/cashFlow";
 import { getPast12MonthSummary } from "@/domain/fire";
@@ -203,17 +202,14 @@ export function useCashFlowViewModel() {
     Boolean(monthFilter.value || typeFilter.value || largeCategoryFilter.value || smallCategoryFilter.value || searchFilter.value),
   );
 
-  /**
-   * 掘る（役割2）: 「いつも」や「差」の行から、明細タブを該当の
-   * 月・カテゴリで開く。月や小カテゴリは省略できる。
-   */
-  const openDetail = ({ month = "", largeCategory = "", smallCategory = "" } = {}) => {
-    monthFilter.value = month;
-    typeFilter.value = "";
-    largeCategoryFilter.value = largeCategory;
-    smallCategoryFilter.value = smallCategory;
-    searchFilter.value = "";
-    activeTab.value = "detail";
+  // 月次タブを開くときは、いつも入口（/cash-flow）と同じ最新の月から
+  // 始める。前に見ていた月は引き継がない。
+  const openMonthlyTab = () => {
+    const months = monthlyAggregates.value;
+    if (months.length > 0) {
+      selectedMonth.value = months[months.length - 1].month;
+    }
+    activeTab.value = "monthly";
   };
 
   // 明細タブを開くときは、いつも素の明細（全月・絞り込みなし・
@@ -225,26 +221,6 @@ export function useCashFlowViewModel() {
     activeTab.value = "detail";
   };
 
-  // 月次から明細へは、明細 URL へ履歴を積んで遷移する（状態は URL から
-  // 復元される。ブラウザの戻るで、見ていた月とスクロール位置に戻れる）。
-  const jumpToDetail = (params = {}) => {
-    const path = buildCashFlowPath({
-      tab: "detail",
-      month: params.month ?? "",
-      filters: {
-        type: "",
-        large: params.largeCategory ?? "",
-        small: params.smallCategory ?? "",
-        search: "",
-        includeTransfers: includeTransfers.value,
-      },
-      sortKey: sortKey.value,
-      sortOrder: sortOrder.value,
-    });
-    if (path !== encodedPathOf(route.fullPath)) {
-      router.push({ path, hash: route.hash });
-    }
-  };
   // 「月次に戻る」は、明細で見ている月の月次 URL へ進む。
   const backToMonthly = () => {
     const month = monthFilter.value || selectedMonth.value;
@@ -275,11 +251,6 @@ export function useCashFlowViewModel() {
     const expense = fixed + variable + special;
     return { income, expense, net: income - expense, fixed, variable, special };
   });
-  const monthFaces = computed(() =>
-    selectedMonth.value
-      ? buildMonthFaces(monthAggregate.value, baselineProfile.value)
-      : { incomeFaces: [], fixedFaces: [], variableFaces: [], specialFaces: [] },
-  );
   const isCurrentMonth = computed(() => {
     if (!selectedMonth.value) return false;
     const now = new Date();
@@ -476,16 +447,14 @@ export function useCashFlowViewModel() {
     activeTab,
     selectedMonth,
     monthTotals,
-    monthFaces,
     isCurrentMonth,
     canGoPrevMonth,
     canGoNextMonth,
     goPrevMonth,
     goNextMonth,
     baselineProfile,
-    openDetail,
+    openMonthlyTab,
     openDetailTab,
-    jumpToDetail,
     backToMonthly,
   };
 }
