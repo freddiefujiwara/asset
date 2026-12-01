@@ -15,6 +15,7 @@ import {
   isSpecialExpense,
   isCashOutEntry,
   aggregateByType,
+  buildMonthlyAggregates,
 } from "./cashFlow";
 
 
@@ -408,6 +409,69 @@ describe("cashFlow domain", () => {
       expect(isCashOutEntry({ amount: -100, category: "その他/仕送り", isTransfer: false })).toBe(false);
       expect(isCashOutEntry({ amount: -100, category: "その他/事業投資", isTransfer: false })).toBe(false);
       expect(isCashOutEntry(null)).toBe(false);
+    });
+  });
+
+  describe("buildMonthlyAggregates", () => {
+    it("aggregates totals and per-category sums into the four buckets", () => {
+      const result = buildMonthlyAggregates([
+        { date: "2026-01-05", amount: 700000, category: "収入/給与", isTransfer: false, name: "給与" },
+        { date: "2026-01-10", amount: -1000, category: "食費/食料品", isTransfer: false, name: "スーパー" },
+        { date: "2026-01-11", amount: -500, category: "交通費/電車", isTransfer: false, name: "駅" },
+        { date: "2026-01-12", amount: -9999, category: "特別な支出/旅行", isTransfer: false, name: "旅行" },
+        { date: "2026-01-13", amount: -50000, category: "現金・カード/カード引き落とし", isTransfer: false, name: "カード" },
+        { date: "2026-01-14", amount: -700, category: "食費/食費", isTransfer: true, name: "振替" },
+        { date: "2026-01-15", amount: -280000, category: "その他/仕送り", isTransfer: false, name: "仕送り" },
+        { date: "2026-01-16", amount: 0, category: "収入/その他入金", isTransfer: false, name: "ゼロ" },
+        { date: "2025-12-01", amount: -200, category: "日用品", isTransfer: false, name: "店" },
+        { date: "2025-12-02", amount: -300, category: "", isTransfer: false, name: "無分類" },
+        { date: "", amount: -100, category: "食費/食料品", isTransfer: false, name: "日付なし" },
+        { date: "2026-01-20", amount: undefined, category: "食費/食料品", isTransfer: false, name: "金額なし" },
+      ]);
+      expect(result).toEqual([
+        {
+          month: "2025-12",
+          income: 0,
+          fixed: 0,
+          variable: 500,
+          special: 0,
+          categories: {
+            income: {},
+            fixed: {},
+            variable: { "日用品": 200, "未分類": 300 },
+            special: {},
+          },
+        },
+        {
+          month: "2026-01",
+          income: 700000,
+          fixed: 1000,
+          variable: 500,
+          special: 9999,
+          categories: {
+            income: { "収入/給与": 700000 },
+            fixed: { "食費/食料品": 1000 },
+            variable: { "交通費/電車": 500 },
+            special: { "特別な支出/旅行": 9999 },
+          },
+        },
+      ]);
+    });
+
+    it("returns an empty array for no entries", () => {
+      expect(buildMonthlyAggregates([])).toEqual([]);
+      expect(buildMonthlyAggregates(null)).toEqual([]);
+      expect(buildMonthlyAggregates(undefined)).toEqual([]);
+    });
+
+    it("keeps months with equal keys merged and sorted ascending", () => {
+      const result = buildMonthlyAggregates([
+        { date: "2026-03-01", amount: 100, category: "収入/その他入金", isTransfer: false, name: "a" },
+        { date: "2026-01-01", amount: 200, category: "収入/その他入金", isTransfer: false, name: "b" },
+        { date: "2026-03-02", amount: 300, category: "収入/その他入金", isTransfer: false, name: "c" },
+      ]);
+      expect(result.map((row) => row.month)).toEqual(["2026-01", "2026-03"]);
+      expect(result[1].income).toBe(400);
     });
   });
 

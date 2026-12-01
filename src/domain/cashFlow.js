@@ -8,6 +8,7 @@ export {
   getRecentAverages,
   aggregateByCategory,
   aggregateByType,
+  buildMonthlyAggregates,
 } from "./cashFlow/aggregates";
 export {
   getUniqueMonths,

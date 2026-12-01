@@ -4,14 +4,12 @@ import {
   filterCashFlow,
   getKPIs,
   aggregateByMonth,
-  getUniqueMonths,
   getUniqueLargeCategories,
   getUniqueSmallCategories,
   sortCashFlow,
-  buildCashFlowReview,
-  summarizeReviewConclusion,
   buildBaselineProfile,
   buildMonthFaces,
+  buildMonthlyAggregates,
 } from "@/domain/cashFlow";
 import { getPast12MonthSummary } from "@/domain/fire";
 import { shiftMonthKey } from "@/domain/home";
@@ -26,14 +24,14 @@ const DISPLAY_MONTHS_COUNT = 12;
 export function useCashFlowViewModel() {
   const { data, loading, error, rawResponse, store } = usePortfolioData();
 
-  // This screen lists every mfcf row; upgrade a recent-scope
-  // dataset to the full history when the screen is shown.
+  // 月次タブは月別集計だけで表示できるため、全明細（full）への昇格は
+  // 明細タブを開いたときだけ行う（full は約5.5MBあり、月次の表示を
+  // 待たせないため）。FIRE 側は自画面で昇格する。
   // 収入の推移（源泉徴収票）もこの画面で表示するため、あわせて取得する
   // （共有モードでも取得できる。GAS側は共有トークンでも action=income を返す）。
   const incomeRows = computed(() => store.income ?? []);
   const incomeLoading = computed(() => store.incomeLoading);
   onMounted(() => {
-    store.ensureFullData();
     store.fetchIncome();
   });
 
@@ -49,6 +47,12 @@ export function useCashFlowViewModel() {
   // 画面の役割を「月次（月の収支の確認）」「明細（明細の検索）」
   // 「年次（収入の推移）」の3タブに分ける。
   const activeTab = ref("monthly");
+  // 明細タブは全明細が要るため、開いた時点で full へ昇格させる。
+  watch(activeTab, (tab) => {
+    if (tab === "detail") {
+      store?.ensureFullData?.();
+    }
+  });
   // 月次タブで表示する月。データが来たら最新の明細がある月に合わせる。
   const selectedMonth = ref("");
 
@@ -83,13 +87,6 @@ export function useCashFlowViewModel() {
     Boolean(monthFilter.value || typeFilter.value || largeCategoryFilter.value || smallCategoryFilter.value || searchFilter.value),
   );
 
-  const monthlyLiving = computed(() => data.value?.cashFlowMonthlyLiving ?? []);
-  const reviewList = computed(() =>
-    buildCashFlowReview(cashFlowRaw.value, new Date(), monthlyLiving.value),
-  );
-  // 月次タブの先頭に出す結論（先月・確定分の判定）。
-  const monthlyConclusion = computed(() => summarizeReviewConclusion(reviewList.value));
-
   /**
    * 掘る（役割2）: 「いつも」や「差」の行から、明細タブを該当の
    * 月・カテゴリで開く。月や小カテゴリは省略できる。
@@ -101,13 +98,6 @@ export function useCashFlowViewModel() {
     smallCategoryFilter.value = smallCategory;
     searchFilter.value = "";
     activeTab.value = "detail";
-  };
-
-  /**
-   * Jump from the review list to the month's detail rows for one category.
-   */
-  const showReviewCategory = (largeCategory) => {
-    openDetail({ month: reviewList.value.month, largeCategory });
   };
 
   // 明細へ飛ぶときの帰り先（月次タブで見ていた月とスクロール位置）。
@@ -124,32 +114,33 @@ export function useCashFlowViewModel() {
     return target ? target.scrollY : null;
   };
 
-  // 「いつも」の姿（差を見るための基準）。窓は当月を除く直近12か月
-  // （フィルターの影響を受けないよう月次集計は生明細から作り直す）。
-  const baselineProfile = computed(() =>
-    buildBaselineProfile(cashFlowRaw.value, aggregateByMonth(cashFlowRaw.value)),
+  // 月次タブの土台は月別集計（GAS の cashFlowMonthly）。明細が
+  // recent スコープ（直近2か月）しか無くても、集計は全期間分あるため
+  // 「いつも」の基準も選んだ月の実額も正しく出せる。集計が無いデータ
+  // （移行期間・モック）では明細から同じ形を組み立てる。
+  const monthlyAggregates = computed(
+    () => data.value?.cashFlowMonthly ?? buildMonthlyAggregates(cashFlowRaw.value),
   );
 
+  // 「いつも」の姿（差を見るための基準）。窓は当月を除く直近12か月。
+  const baselineProfile = computed(() => buildBaselineProfile(monthlyAggregates.value));
+
   // 月次タブの数字は、フィルターではなく「選んだ月」の実額で固定する。
-  const monthRows = computed(() =>
-    selectedMonth.value
-      ? cashFlowRaw.value.filter((row) => String(row?.date ?? "").slice(0, 7) === selectedMonth.value)
-      : [],
+  const monthAggregate = computed(
+    () => monthlyAggregates.value.find((row) => row.month === selectedMonth.value) ?? null,
   );
   const monthTotals = computed(() => {
-    const row = aggregateByMonth(monthRows.value)[0];
-    return {
-      income: row?.income ?? 0,
-      expense: row?.expense ?? 0,
-      net: row?.net ?? 0,
-      fixed: row?.fixed ?? 0,
-      variable: row?.variable ?? 0,
-      special: row?.special ?? 0,
-    };
+    const row = monthAggregate.value;
+    const income = row?.income ?? 0;
+    const fixed = row?.fixed ?? 0;
+    const variable = row?.variable ?? 0;
+    const special = row?.special ?? 0;
+    const expense = fixed + variable + special;
+    return { income, expense, net: income - expense, fixed, variable, special };
   });
   const monthFaces = computed(() =>
     selectedMonth.value
-      ? buildMonthFaces(cashFlowRaw.value, selectedMonth.value, baselineProfile.value)
+      ? buildMonthFaces(monthAggregate.value, baselineProfile.value)
       : { incomeFaces: [], fixedFaces: [], variableFaces: [], specialFaces: [] },
   );
   const isCurrentMonth = computed(() => {
@@ -161,7 +152,14 @@ export function useCashFlowViewModel() {
   const kpis = computed(() => getKPIs(filteredCashFlow.value));
   const monthlyData = computed(() => aggregateByMonth(hasActiveFilters.value ? filteredCashFlow.value : cashFlowRaw.value, { includeNet: !hasActiveFilters.value }));
 
-  const uniqueMonths = computed(() => getUniqueMonths(cashFlowRaw.value));
+  // 月次タブの移動は月別集計の月で決める（明細の範囲に引きずられない）。
+  // 画面の対象期間は従来どおり直近12か月。
+  const uniqueMonths = computed(() =>
+    monthlyAggregates.value
+      .map((row) => row.month)
+      .slice(-DISPLAY_MONTHS_COUNT)
+      .reverse(),
+  );
   // 月次タブの初期表示は、最新の明細がある月にする。
   watch(
     uniqueMonths,
@@ -248,8 +246,6 @@ export function useCashFlowViewModel() {
     sortOrder,
     filteredCashFlow,
     hasActiveFilters,
-    reviewList,
-    showReviewCategory,
     kpis,
     monthlyData,
     uniqueMonths,
@@ -271,7 +267,6 @@ export function useCashFlowViewModel() {
     canGoNextMonth,
     goPrevMonth,
     goNextMonth,
-    monthlyConclusion,
     baselineProfile,
     openDetail,
     detailReturn,
