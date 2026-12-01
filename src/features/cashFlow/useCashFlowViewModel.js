@@ -216,6 +216,16 @@ export function useCashFlowViewModel() {
     activeTab.value = "detail";
   };
 
+  // 月次タブを開くときは、いつも入口（/cash-flow）と同じ最新の月から
+  // 始める。前に見ていた月は引き継がない。
+  const openMonthlyTab = () => {
+    const months = monthlyAggregates.value;
+    if (months.length > 0) {
+      selectedMonth.value = months[months.length - 1].month;
+    }
+    activeTab.value = "monthly";
+  };
+
   // 明細タブを開くときは、いつも素の明細（全月・絞り込みなし・
   // 新しい順）から始める。前回の絞り込みは引き継がない。
   const openDetailTab = () => {
@@ -484,6 +494,7 @@ export function useCashFlowViewModel() {
     goNextMonth,
     baselineProfile,
     openDetail,
+    openMonthlyTab,
     openDetailTab,
     jumpToDetail,
     backToMonthly,

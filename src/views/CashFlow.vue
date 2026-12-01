@@ -53,14 +53,18 @@ const {
   goPrevMonth,
   goNextMonth,
   baselineProfile,
+  openMonthlyTab,
   openDetailTab,
   jumpToDetail,
   backToMonthly,
 } = useCashFlowViewModel();
 
-// 明細タブは、いつ開いても素の明細（全月・絞り込みなし）から始める。
+// 月次タブは入口（最新の月）から、明細タブは素の明細（全月・
+// 絞り込みなし）から、いつ開いても同じ状態で始める。
 const selectTab = (tab) => {
-  if (tab.id === "detail") {
+  if (tab.id === "monthly") {
+    openMonthlyTab();
+  } else if (tab.id === "detail") {
     openDetailTab();
   } else {
     activeTab.value = tab.id;

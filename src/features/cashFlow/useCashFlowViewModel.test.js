@@ -188,6 +188,28 @@ describe("useCashFlowViewModel", () => {
     expect(vm.includeTransfers.value).toBe(true);
   });
 
+  it("openMonthlyTab always starts from the latest month", async () => {
+    dataRef.value = {
+      cashFlow: [],
+      cashFlowMonthly: [
+        { month: "2025-01", income: 0, fixed: 0, variable: 0, special: 0, categories: {} },
+        { month: "2025-02", income: 0, fixed: 0, variable: 0, special: 0, categories: {} },
+      ],
+    };
+    const vm = createVm();
+    vm.selectedMonth.value = "2025-01";
+    vm.activeTab.value = "yearly";
+    await nextTick();
+    replace.mockClear();
+    vm.openMonthlyTab();
+    expect(vm.activeTab.value).toBe("monthly");
+    expect(vm.selectedMonth.value).toBe("2025-02");
+    await nextTick();
+    expect(replace).toHaveBeenCalledWith(
+      expect.objectContaining({ path: "/cash-flow/202502" }),
+    );
+  });
+
   it("openDetailTab always starts from the plain detail view", async () => {
     const vm = createVm();
     vm.openDetail({ month: "2025-01", largeCategory: "生活", smallCategory: "食費" });
