@@ -5,6 +5,7 @@ import CopyButton from "@/components/CopyButton.vue";
 import CashFlowTable from "@/components/CashFlowTable.vue";
 import PlStatement from "@/components/PlStatement.vue";
 import IncomeChart from "@/components/IncomeChart.vue";
+import MonthlyTrendChart from "@/components/MonthlyTrendChart.vue";
 import { useCashFlowViewModel } from "@/features/cashFlow/useCashFlowViewModel";
 
 const monthLabel = (monthKey) => {
@@ -53,6 +54,8 @@ const {
   goNextMonth,
   baselineProfile,
   monthDetails,
+  monthlyTrend,
+  goToMonth,
   selectedYear,
   yearStatement,
   yearDetails,
@@ -119,6 +122,8 @@ const back = () => (isYearFilter.value ? backToYearly() : backToMonthly());
       <p v-if="isCurrentMonth" class="meta">当月は途中経過です。差は月末まで変わります。</p>
       <p class="meta">「いつも」は直近12か月（当月を除く）の月平均です。</p>
       <PlStatement :totals="monthTotals" :averages="baselineProfile.averages" :details="monthDetails" v-model:expanded-key="plOpenSection" @select="jumpToCategoryDetail" />
+      <h3 class="section-title">直近12か月の推移</h3>
+      <MonthlyTrendChart :rows="monthlyTrend" :selected-month="selectedMonth" @select="goToMonth" />
     </div>
     </template>
 

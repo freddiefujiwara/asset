@@ -5,6 +5,7 @@ import {
   buildYearCategoryDetails,
   buildYearStatement,
   listCashFlowYears,
+  buildMonthlyTrend,
 } from "./baseline";
 
 const NOW = new Date(2026, 11, 1); // 2026-12-01（当月は 2026-12）
@@ -217,5 +218,43 @@ describe("yearly statement with ragged rows", () => {
     const statement = buildYearStatement(ragged, "2025");
     expect(statement.totals.fixed).toBe(60);
     expect(statement.baselineYears).toEqual(["2024"]);
+  });
+});
+
+describe("buildMonthlyTrend", () => {
+  it("returns the 12 months ending at the target month with income, expense and net", () => {
+    const trend = buildMonthlyTrend(aggregates, "2026-11");
+    expect(trend).toHaveLength(12);
+    expect(trend[0].month).toBe("2025-12");
+    expect(trend.at(-1)).toEqual({ month: "2026-11", income: 1_000_000, expense: 500_000, net: 500_000 });
+  });
+
+  it("includes the current month when it is the target", () => {
+    const trend = buildMonthlyTrend(aggregates, "2026-12");
+    expect(trend.at(-1)).toEqual({ month: "2026-12", income: 8_888_888, expense: 26_666_664, net: -17_777_776 });
+  });
+
+  it("returns fewer rows near the start of the data", () => {
+    const trend = buildMonthlyTrend(aggregates, "2025-12");
+    expect(trend.map((row) => row.month)).toEqual(["2025-11", "2025-12"]);
+  });
+
+  it("respects an explicit count", () => {
+    const trend = buildMonthlyTrend(aggregates, "2026-11", 3);
+    expect(trend.map((row) => row.month)).toEqual(["2026-09", "2026-10", "2026-11"]);
+  });
+
+  it("returns an empty array for a month outside the aggregates", () => {
+    expect(buildMonthlyTrend(aggregates, "2030-01")).toEqual([]);
+    expect(buildMonthlyTrend(null, "2026-11")).toEqual([]);
+    expect(buildMonthlyTrend([], "2026-11")).toEqual([]);
+  });
+
+  it("treats missing totals as zero", () => {
+    const ragged = [{ month: "2026-01" }, { month: "2026-02", income: 100 }];
+    expect(buildMonthlyTrend(ragged, "2026-02")).toEqual([
+      { month: "2026-01", income: 0, expense: 0, net: 0 },
+      { month: "2026-02", income: 100, expense: 0, net: 100 },
+    ]);
   });
 });
