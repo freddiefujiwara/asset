@@ -1,6 +1,12 @@
 export { getExpenseType, isSpecialExpense, isCashOutEntry, getCategoryParts } from "./cashFlow/classifiers";
 export { buildCashFlowReview, summarizeReviewConclusion, REVIEW_CATEGORY_LIMIT } from "./cashFlow/review";
-export { buildBaselineProfile, buildMonthCategoryDetails } from "./cashFlow/baseline";
+export {
+  buildBaselineProfile,
+  buildMonthCategoryDetails,
+  buildYearStatement,
+  buildYearCategoryDetails,
+  listCashFlowYears,
+} from "./cashFlow/baseline";
 export { filterCashFlow, sortCashFlow } from "./cashFlow/filters";
 export {
   getKPIs,

@@ -10,6 +10,9 @@ import {
   sortCashFlow,
   buildBaselineProfile,
   buildMonthCategoryDetails,
+  buildYearStatement,
+  buildYearCategoryDetails,
+  listCashFlowYears,
   buildMonthlyAggregates,
 } from "@/domain/cashFlow";
 import { getPast12MonthSummary } from "@/domain/fire";
@@ -19,8 +22,9 @@ const MAX_COPY_TARGET_MONTHS = 13;
 const DISPLAY_MONTHS_COUNT = 12;
 
 // キャッシュフローの状態（タブ・月・絞り込み・並び順）は URL が正本。
-// 月次: /cash-flow/YYYYMM、年次: /cash-flow/yearly、
-// 明細: /cash-flow/detail/YYYYMM/filter/sort（月が「すべて」は all）。
+// 月次: /cash-flow/YYYYMM、年次: /cash-flow/yearly/YYYY、
+// 明細: /cash-flow/detail/YYYYMM/filter/sort（月が「すべて」は all、
+// 年単位の絞り込みは YYYY）。
 // filter は + でつないだトークン列（t:種別、l:大カテゴリ、s:小カテゴリ、
 // q:検索語、x:振替を含めない）。何も無ければ all。
 // sort は <キー>-<向き>（例 date-desc）。値の中の記号は percent-encode する。
@@ -39,8 +43,13 @@ const safeDecode = (value) => {
 };
 
 const monthKeyToParam = (month) => (month ? month.replace("-", "") : "all");
-const monthParamToKey = (param) =>
-  /^\d{6}$/.test(param ?? "") ? `${param.slice(0, 4)}-${param.slice(4)}` : "";
+const monthParamToKey = (param) => {
+  if (/^\d{6}$/.test(param ?? "")) {
+    return `${param.slice(0, 4)}-${param.slice(4)}`;
+  }
+  // 年単位の絞り込み（年次からのジャンプ）は "YYYY" のままキーにする
+  return /^\d{4}$/.test(param ?? "") ? param : "";
+};
 
 function parseFilterSegment(segment) {
   const filters = { type: "", large: "", small: "", search: "", includeTransfers: true };
@@ -119,7 +128,10 @@ function parseCashFlowPath(fullPath) {
     return { tab: "monthly", month: "", open };
   }
   if (segments.length === 2 && segments[1] === "yearly") {
-    return { tab: "yearly", open };
+    return { tab: "yearly", year: "", open };
+  }
+  if (segments.length === 3 && segments[1] === "yearly" && /^\d{4}$/.test(segments[2] ?? "")) {
+    return { tab: "yearly", year: segments[2], open };
   }
   if (segments.length === 2 && segments[1] === "detail") {
     // /cash-flow/detail は明細の入口。素の明細（全月・絞り込みなし）として
@@ -141,11 +153,11 @@ function parseCashFlowPath(fullPath) {
   return null;
 }
 
-function buildCashFlowPath({ tab, month, filters, sortKey, sortOrder, open = "" }) {
-  if (tab === "yearly") {
-    return "/cash-flow/yearly";
-  }
+function buildCashFlowPath({ tab, month, year = "", filters, sortKey, sortOrder, open = "" }) {
   const suffix = PL_SECTIONS.includes(open) ? `/open/${open}` : "";
+  if (tab === "yearly") {
+    return `${year ? `/cash-flow/yearly/${year}` : "/cash-flow/yearly"}${suffix}`;
+  }
   if (tab === "detail") {
     return `/cash-flow/detail/${monthKeyToParam(month)}/${buildFilterSegment(filters)}/${sortKey}-${sortOrder}${suffix}`;
   }
@@ -192,6 +204,8 @@ export function useCashFlowViewModel() {
   });
   // 月次タブで表示する月。データが来たら最新の明細がある月に合わせる。
   const selectedMonth = ref("");
+  // 年次タブで表示する年（"YYYY"）。データが来たら最新の年に合わせる。
+  const selectedYear = ref("");
   // P/L のアコーディオンで開いている区分（"" は全部閉じている）。
   // 明細にいる間も保持し、月次へ戻ったときに同じ状態を復元する。
   const plOpenSection = ref("");
@@ -211,8 +225,14 @@ export function useCashFlowViewModel() {
     return rows.filter((row) => String(row?.date ?? "").slice(0, 7) >= cutoff);
   });
 
+  // 年単位の絞り込み（年次からのジャンプ）のときだけ、直近12か月の
+  // 切り捨てを外して全期間の明細から絞る（過去の年が欠けて見えないため）。
+  const detailSource = computed(() =>
+    /^\d{4}$/.test(monthFilter.value) ? (data.value?.cashFlow ?? []) : cashFlowRaw.value,
+  );
+
   const filteredCashFlow = computed(() => {
-    const filtered = filterCashFlow(cashFlowRaw.value, {
+    const filtered = filterCashFlow(detailSource.value, {
       month: monthFilter.value,
       type: typeFilter.value,
       largeCategory: largeCategoryFilter.value,
@@ -248,11 +268,35 @@ export function useCashFlowViewModel() {
     activeTab.value = "detail";
   };
 
+  // 年次タブを開くときは、いつも最新の年から始める。
+  const openYearlyTab = () => {
+    const years = listCashFlowYears(monthlyAggregates.value);
+    if (years.length > 0) {
+      selectedYear.value = years[years.length - 1];
+    }
+    plOpenSection.value = "";
+    activeTab.value = "yearly";
+  };
+
   // 「月次に戻る」は、明細で見ている月の月次 URL へ進む。
   // アコーディオンの開閉状態も引き継ぎ、同じ見た目に戻れるようにする。
   const backToMonthly = () => {
     const month = monthFilter.value || selectedMonth.value;
     const path = buildCashFlowPath({ tab: "monthly", month, open: plOpenSection.value });
+    router.push({ path, hash: route.hash });
+  };
+
+  // 明細の月絞り込みが年単位（"YYYY"）かどうか。年次から来た明細では
+  // 「月次に戻る」ではなく「年次に戻る」にする。
+  const isYearFilter = computed(() => /^\d{4}$/.test(monthFilter.value));
+
+  // 「年次に戻る」は、明細で見ている年の年次 URL へ進む。
+  const backToYearly = () => {
+    const path = buildCashFlowPath({
+      tab: "yearly",
+      year: monthFilter.value || selectedYear.value,
+      open: plOpenSection.value,
+    });
     router.push({ path, hash: route.hash });
   };
 
@@ -262,7 +306,7 @@ export function useCashFlowViewModel() {
   // 明細 URL にも開いていた区分（/open/<区分>）を引き継ぎ、「月次に戻る」
   // でも同じアコーディオンが開いた状態に戻れるようにする。
   // ラベルは集計側の「大カテゴリ/小カテゴリ」表記で、小が無い場合は大だけ。
-  const jumpToCategoryDetail = ({ section = "", label = "" } = {}) => {
+  const jumpToCategoryDetail = ({ section = "", label = "", period = "" } = {}) => {
     const [largeCategory = "", ...rest] = String(label ?? "").split("/");
     const open = PL_SECTIONS.includes(section) ? section : "";
     if (open) {
@@ -270,7 +314,7 @@ export function useCashFlowViewModel() {
     }
     const path = buildCashFlowPath({
       tab: "detail",
-      month: selectedMonth.value,
+      month: period || selectedMonth.value,
       filters: {
         type: "",
         large: largeCategory,
@@ -302,6 +346,22 @@ export function useCashFlowViewModel() {
   const monthDetails = computed(() =>
     buildMonthCategoryDetails(monthlyAggregates.value, selectedMonth.value),
   );
+
+  // 年次タブの収支。月別集計を年単位にまとめ直したもので、「いつも」は
+  // 同じ月がそろっている年の直近5年の平均（domain 側で計算）。
+  const yearStatement = computed(() =>
+    buildYearStatement(monthlyAggregates.value, selectedYear.value),
+  );
+  const yearDetails = computed(() =>
+    buildYearCategoryDetails(monthlyAggregates.value, selectedYear.value),
+  );
+  const isCurrentYear = computed(
+    () => selectedYear.value !== "" && selectedYear.value === String(new Date().getFullYear()),
+  );
+
+  // 年次 P/L のカテゴリを押したときは、その年＋カテゴリで絞った明細へ。
+  const jumpToCategoryDetailFromYear = ({ section = "", label = "" } = {}) =>
+    jumpToCategoryDetail({ section, label, period: selectedYear.value });
 
   // 月次タブの数字は、フィルターではなく「選んだ月」の実額で固定する。
   const monthAggregate = computed(
@@ -364,6 +424,39 @@ export function useCashFlowViewModel() {
   };
   const goPrevMonth = () => {
     if (canGoPrevMonth.value) selectedMonth.value = uniqueMonths.value[selectedMonthIndex.value + 1];
+  };
+  // 年次タブの前年・次年移動（availableYears は新しい順）。
+  const availableYears = computed(() => listCashFlowYears(monthlyAggregates.value).reverse());
+  watch(
+    availableYears,
+    (years) => {
+      if (!selectedYear.value && years.length) {
+        selectedYear.value = years[0];
+      }
+    },
+    { immediate: true },
+  );
+  // URL で指定された年に集計が無いときは最新の年へ寄せる。
+  // データがまだ無い間は判定しない（読み込み中の URL を壊さないため）。
+  watch([monthlyAggregates, selectedYear], ([aggregates]) => {
+    if (!aggregates.length || activeTab.value !== "yearly" || !selectedYear.value) {
+      return;
+    }
+    const years = listCashFlowYears(aggregates);
+    if (!years.includes(selectedYear.value)) {
+      selectedYear.value = years[years.length - 1];
+    }
+  });
+  const selectedYearIndex = computed(() => availableYears.value.indexOf(selectedYear.value));
+  const canGoNextYear = computed(() => selectedYearIndex.value > 0);
+  const canGoPrevYear = computed(
+    () => selectedYearIndex.value >= 0 && selectedYearIndex.value < availableYears.value.length - 1,
+  );
+  const goNextYear = () => {
+    if (canGoNextYear.value) selectedYear.value = availableYears.value[selectedYearIndex.value - 1];
+  };
+  const goPrevYear = () => {
+    if (canGoPrevYear.value) selectedYear.value = availableYears.value[selectedYearIndex.value + 1];
   };
   const copyTargetMonths = computed(() => uniqueMonths.value.slice(0, MAX_COPY_TARGET_MONTHS));
   const uniqueLargeCategories = computed(() => getUniqueLargeCategories(cashFlowRaw.value));
@@ -428,6 +521,9 @@ export function useCashFlowViewModel() {
     if (parsed.tab === "monthly" && parsed.month) {
       selectedMonth.value = parsed.month;
     }
+    if (parsed.tab === "yearly" && parsed.year) {
+      selectedYear.value = parsed.year;
+    }
     if (parsed.tab === "detail") {
       monthFilter.value = parsed.month;
       typeFilter.value = parsed.filters.type;
@@ -447,6 +543,7 @@ export function useCashFlowViewModel() {
     const target = buildCashFlowPath({
       tab: activeTab.value,
       month: activeTab.value === "detail" ? monthFilter.value : selectedMonth.value,
+      year: activeTab.value === "yearly" ? selectedYear.value : "",
       filters: {
         type: typeFilter.value,
         large: largeCategoryFilter.value,
@@ -467,6 +564,7 @@ export function useCashFlowViewModel() {
     [
       activeTab,
       selectedMonth,
+      selectedYear,
       plOpenSection,
       monthFilter,
       typeFilter,
@@ -523,9 +621,22 @@ export function useCashFlowViewModel() {
     goNextMonth,
     baselineProfile,
     monthDetails,
+    selectedYear,
+    availableYears,
+    yearStatement,
+    yearDetails,
+    isCurrentYear,
+    canGoPrevYear,
+    canGoNextYear,
+    goPrevYear,
+    goNextYear,
+    isYearFilter,
     openMonthlyTab,
     openDetailTab,
+    openYearlyTab,
     backToMonthly,
+    backToYearly,
     jumpToCategoryDetail,
+    jumpToCategoryDetailFromYear,
   };
 }
