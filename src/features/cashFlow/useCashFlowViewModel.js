@@ -24,8 +24,8 @@ const DISPLAY_MONTHS_COUNT = 12;
 // filter は + でつないだトークン列（t:種別、l:大カテゴリ、s:小カテゴリ、
 // q:検索語、x:振替を含めない）。何も無ければ all。
 // sort は <キー>-<向き>（例 date-desc）。値の中の記号は percent-encode する。
-// P/L のアコーディオンの開閉は ?open=<区分キー> で表す。明細の URL にも
-// 引き継ぎ、「月次に戻る」やブラウザの戻るで同じ開閉状態に戻れるようにする。
+// P/L のアコーディオンの開閉は末尾の /open/<区分キー> で表す。明細の URL
+// にも引き継ぎ、「月次に戻る」やブラウザの戻るで同じ開閉状態に戻れる。
 const SORT_KEYS = ["date", "amount", "name", "category", "isTransfer"];
 const TYPE_FILTERS = ["fixed", "variable", "exclude"];
 const PL_SECTIONS = ["income", "fixed", "variable", "special"];
@@ -93,34 +93,28 @@ function parseSortSegment(segment) {
 
 // route.fullPath の先頭（? や # の前）が、まだ encode されたままのパス。
 const encodedPathOf = (fullPath) => (fullPath ?? "").split(/[?#]/)[0];
-// # の前まで（パス＋クエリ）。?open= まで含めて URL を比べるために使う。
+// # の前まで（パス＋クエリ）。URL を比べるために使う。
 const pathAndQueryOf = (fullPath) => (fullPath ?? "").split("#")[0];
 
-// 「パス＋クエリ」文字列を vue-router の location 形に直す。パスに
-// クエリ文字列を含めて渡すと vue-router がクエリを落としてしまうため、
-// クエリは必ず query フィールドに分けて渡す。
-const locationOf = (target, hash) => {
-  const [path, queryString] = target.split("?");
-  const location = { path, hash };
-  if (queryString) {
-    location.query = Object.fromEntries(new URLSearchParams(queryString));
+// 末尾の /open/<区分> セグメントを取り出す。残りのセグメントと、
+// 開いている区分（区分名が不正なら閉じた状態として扱う）を返す。
+function splitOpenSegments(segments) {
+  if (segments.length >= 2 && segments[segments.length - 2] === "open") {
+    const value = segments[segments.length - 1];
+    return {
+      rest: segments.slice(0, -2),
+      open: PL_SECTIONS.includes(value) ? value : "",
+    };
   }
-  return location;
-};
-
-function parseOpenParam(fullPath) {
-  const query = (fullPath ?? "").split("#")[0].split("?")[1] ?? "";
-  const token = query.split("&").find((part) => part.startsWith("open="));
-  const value = token ? token.slice("open=".length) : "";
-  return PL_SECTIONS.includes(value) ? value : "";
+  return { rest: segments, open: "" };
 }
 
 function parseCashFlowPath(fullPath) {
-  const segments = encodedPathOf(fullPath).split("/").filter((part) => part.length > 0);
-  if (segments[0] !== "cash-flow") {
+  const rawSegments = encodedPathOf(fullPath).split("/").filter((part) => part.length > 0);
+  if (rawSegments[0] !== "cash-flow") {
     return null;
   }
-  const open = parseOpenParam(fullPath);
+  const { rest: segments, open } = splitOpenSegments(rawSegments);
   if (segments.length === 1) {
     return { tab: "monthly", month: "", open };
   }
@@ -151,7 +145,7 @@ function buildCashFlowPath({ tab, month, filters, sortKey, sortOrder, open = "" 
   if (tab === "yearly") {
     return "/cash-flow/yearly";
   }
-  const suffix = PL_SECTIONS.includes(open) ? `?open=${open}` : "";
+  const suffix = PL_SECTIONS.includes(open) ? `/open/${open}` : "";
   if (tab === "detail") {
     return `/cash-flow/detail/${monthKeyToParam(month)}/${buildFilterSegment(filters)}/${sortKey}-${sortOrder}${suffix}`;
   }
@@ -259,13 +253,13 @@ export function useCashFlowViewModel() {
   const backToMonthly = () => {
     const month = monthFilter.value || selectedMonth.value;
     const path = buildCashFlowPath({ tab: "monthly", month, open: plOpenSection.value });
-    router.push(locationOf(path, route.hash));
+    router.push({ path, hash: route.hash });
   };
 
   // P/L のアコーディオンでカテゴリを押したときの遷移。選んだ月と
   // そのカテゴリ（大/小）で絞った明細 URL へ履歴を積んで進む
   // （状態は URL から復元される。ブラウザの戻るで月次へ戻れる）。
-  // 明細 URL にも開いていた区分（?open=）を引き継ぎ、「月次に戻る」
+  // 明細 URL にも開いていた区分（/open/<区分>）を引き継ぎ、「月次に戻る」
   // でも同じアコーディオンが開いた状態に戻れるようにする。
   // ラベルは集計側の「大カテゴリ/小カテゴリ」表記で、小が無い場合は大だけ。
   const jumpToCategoryDetail = ({ section = "", label = "" } = {}) => {
@@ -289,7 +283,7 @@ export function useCashFlowViewModel() {
       open,
     });
     if (path !== pathAndQueryOf(route.fullPath)) {
-      router.push(locationOf(path, route.hash));
+      router.push({ path, hash: route.hash });
     }
   };
 
@@ -467,7 +461,7 @@ export function useCashFlowViewModel() {
     if (target === pathAndQueryOf(route.fullPath)) {
       return;
     }
-    router.replace(locationOf(target, route.hash));
+    router.replace({ path: target, hash: route.hash });
   };
   watch(
     [

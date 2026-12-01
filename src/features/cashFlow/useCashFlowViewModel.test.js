@@ -394,10 +394,7 @@ describe("jumpToCategoryDetail", () => {
     vm.jumpToCategoryDetail({ section: "fixed", label: "食費/食料品" });
     const filter = `l:${encodeURIComponent("食費")}+s:${encodeURIComponent("食料品")}`;
     expect(push).toHaveBeenCalledWith(
-      expect.objectContaining({
-        path: `/cash-flow/detail/202502/${filter}/date-desc`,
-        query: { open: "fixed" },
-      }),
+      expect.objectContaining({ path: `/cash-flow/detail/202502/${filter}/date-desc/open/fixed` }),
     );
     expect(vm.plOpenSection.value).toBe("fixed");
   });
@@ -427,7 +424,7 @@ describe("jumpToCategoryDetail", () => {
   it("does not push when already on that detail URL", () => {
     const filter = `l:${encodeURIComponent("食費")}+s:${encodeURIComponent("食料品")}`;
     // selectedMonth は明細データの最新月（このフィクスチャでは 2025-05）になる。
-    routeRef.fullPath = `/cash-flow/detail/202505/${filter}/date-desc?open=fixed`;
+    routeRef.fullPath = `/cash-flow/detail/202505/${filter}/date-desc/open/fixed`;
     const vm = createVm();
     push.mockClear();
     vm.jumpToCategoryDetail({ section: "fixed", label: "食費/食料品" });
@@ -437,14 +434,14 @@ describe("jumpToCategoryDetail", () => {
 
 describe("plOpenSection URL state", () => {
   it("restores the open section from the monthly URL and writes changes back", async () => {
-    routeRef.fullPath = "/cash-flow/202501?open=variable";
+    routeRef.fullPath = "/cash-flow/202501/open/variable";
     const vm = createVm();
     expect(vm.plOpenSection.value).toBe("variable");
     replace.mockClear();
     vm.plOpenSection.value = "fixed";
     await nextTick();
     expect(replace).toHaveBeenCalledWith(
-      expect.objectContaining({ path: "/cash-flow/202501", query: { open: "fixed" } }),
+      expect.objectContaining({ path: "/cash-flow/202501/open/fixed" }),
     );
     replace.mockClear();
     vm.plOpenSection.value = "";
@@ -455,7 +452,7 @@ describe("plOpenSection URL state", () => {
   });
 
   it("ignores an unknown open value and unrelated query params", () => {
-    routeRef.fullPath = "/cash-flow/202502?open=expense";
+    routeRef.fullPath = "/cash-flow/202502/open/expense";
     const vm = createVm();
     expect(vm.plOpenSection.value).toBe("");
     routeRef.fullPath = "/cash-flow/202502?foo=1";
@@ -465,18 +462,18 @@ describe("plOpenSection URL state", () => {
 
   it("backToMonthly keeps the open section from the detail URL", () => {
     const filter = `l:${encodeURIComponent("食費")}+s:${encodeURIComponent("食料品")}`;
-    routeRef.fullPath = `/cash-flow/detail/202501/${filter}/date-desc?open=fixed`;
+    routeRef.fullPath = `/cash-flow/detail/202501/${filter}/date-desc/open/fixed`;
     const vm = createVm();
     expect(vm.plOpenSection.value).toBe("fixed");
     push.mockClear();
     vm.backToMonthly();
     expect(push).toHaveBeenCalledWith(
-      expect.objectContaining({ path: "/cash-flow/202501", query: { open: "fixed" } }),
+      expect.objectContaining({ path: "/cash-flow/202501/open/fixed" }),
     );
   });
 
   it("openMonthlyTab and openDetailTab close the section", () => {
-    routeRef.fullPath = "/cash-flow/202501?open=fixed";
+    routeRef.fullPath = "/cash-flow/202501/open/fixed";
     const vm = createVm();
     expect(vm.plOpenSection.value).toBe("fixed");
     vm.openMonthlyTab();
