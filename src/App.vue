@@ -17,6 +17,8 @@ const {
   googleScriptError,
   googleButtonRoot,
   idToken,
+  updateAvailable,
+  applyAppUpdate,
   togglePrivacy,
   toggleTheme,
   refreshData,
@@ -26,6 +28,10 @@ const {
 
 <template>
   <div class="layout">
+    <div v-if="updateAvailable" class="update-bar" role="status">
+      <span>新しい版があります</span>
+      <button type="button" class="update-bar-button" @click="applyAppUpdate">更新</button>
+    </div>
     <header class="header">
       <h1>資産可視化</h1>
       <div class="header-actions">
