@@ -8,17 +8,15 @@ import {
   getUniqueLargeCategories,
   getUniqueSmallCategories,
   sortCashFlow,
-  getRecentAverages,
   buildCashFlowReview,
   summarizeReviewConclusion,
   buildBaselineProfile,
-  buildMonthComparison,
+  buildMonthFaces,
 } from "@/domain/cashFlow";
 import { getPast12MonthSummary } from "@/domain/fire";
 import { shiftMonthKey } from "@/domain/home";
 
 const MAX_COPY_TARGET_MONTHS = 13;
-const PAST_MONTH_LOOKBACK_COUNT = 12;
 const DISPLAY_MONTHS_COUNT = 12;
 
 /**
@@ -126,39 +124,42 @@ export function useCashFlowViewModel() {
     return target ? target.scrollY : null;
   };
 
-  // 0: 「いつも」の姿。窓は当月を除く直近12か月（フィルターの影響を受けないよう
-  // 月次集計は生明細から作り直す）。
+  // 「いつも」の姿（差を見るための基準）。窓は当月を除く直近12か月
+  // （フィルターの影響を受けないよう月次集計は生明細から作り直す）。
   const baselineProfile = computed(() =>
     buildBaselineProfile(cashFlowRaw.value, aggregateByMonth(cashFlowRaw.value)),
   );
-  // 1: 選んだ月と「いつも」の差。
-  const monthComparison = computed(() =>
-    selectedMonth.value
-      ? buildMonthComparison(cashFlowRaw.value, selectedMonth.value, baselineProfile.value)
-      : null,
-  );
 
-  // 月次タブの数字は、フィルターではなく「選んだ月」で固定する。
+  // 月次タブの数字は、フィルターではなく「選んだ月」の実額で固定する。
   const monthRows = computed(() =>
     selectedMonth.value
       ? cashFlowRaw.value.filter((row) => String(row?.date ?? "").slice(0, 7) === selectedMonth.value)
       : [],
   );
-  const monthKpis = computed(() => getKPIs(monthRows.value));
+  const monthTotals = computed(() => {
+    const row = aggregateByMonth(monthRows.value)[0];
+    return {
+      income: row?.income ?? 0,
+      expense: row?.expense ?? 0,
+      net: row?.net ?? 0,
+      fixed: row?.fixed ?? 0,
+      variable: row?.variable ?? 0,
+      special: row?.special ?? 0,
+    };
+  });
+  const monthFaces = computed(() =>
+    selectedMonth.value
+      ? buildMonthFaces(cashFlowRaw.value, selectedMonth.value, baselineProfile.value)
+      : { incomeFaces: [], fixedFaces: [], variableFaces: [], specialFaces: [] },
+  );
+  const isCurrentMonth = computed(() => {
+    if (!selectedMonth.value) return false;
+    const now = new Date();
+    return selectedMonth.value === `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  });
 
   const kpis = computed(() => getKPIs(filteredCashFlow.value));
   const monthlyData = computed(() => aggregateByMonth(hasActiveFilters.value ? filteredCashFlow.value : cashFlowRaw.value, { includeNet: !hasActiveFilters.value }));
-  // 月次収支推移グラフは直近12か月だけを表示する（全期間だと潰れて読めないため）。
-  const recentMonthlyData = computed(() => monthlyData.value.slice(-12));
-
-  const showPastAverage = computed(() => !monthFilter.value);
-  const pastAverages = computed(() => {
-    if (!showPastAverage.value) return null;
-    const now = new Date();
-    const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-    const historicalData = monthlyData.value.filter((d) => d.month !== currentMonthKey);
-    return getRecentAverages(historicalData, PAST_MONTH_LOOKBACK_COUNT);
-  });
 
   const uniqueMonths = computed(() => getUniqueMonths(cashFlowRaw.value));
   // 月次タブの初期表示は、最新の明細がある月にする。
@@ -171,6 +172,18 @@ export function useCashFlowViewModel() {
     },
     { immediate: true },
   );
+  // 月次タブの前月・次月移動（uniqueMonths は新しい順）。
+  const selectedMonthIndex = computed(() => uniqueMonths.value.indexOf(selectedMonth.value));
+  const canGoNextMonth = computed(() => selectedMonthIndex.value > 0);
+  const canGoPrevMonth = computed(
+    () => selectedMonthIndex.value >= 0 && selectedMonthIndex.value < uniqueMonths.value.length - 1,
+  );
+  const goNextMonth = () => {
+    if (canGoNextMonth.value) selectedMonth.value = uniqueMonths.value[selectedMonthIndex.value - 1];
+  };
+  const goPrevMonth = () => {
+    if (canGoPrevMonth.value) selectedMonth.value = uniqueMonths.value[selectedMonthIndex.value + 1];
+  };
   const copyTargetMonths = computed(() => uniqueMonths.value.slice(0, MAX_COPY_TARGET_MONTHS));
   const uniqueLargeCategories = computed(() => getUniqueLargeCategories(cashFlowRaw.value));
   const uniqueSmallCategories = computed(() => getUniqueSmallCategories(cashFlowRaw.value, largeCategoryFilter.value));
@@ -239,8 +252,6 @@ export function useCashFlowViewModel() {
     showReviewCategory,
     kpis,
     monthlyData,
-    recentMonthlyData,
-    pastAverages,
     uniqueMonths,
     copyTargetMonths,
     uniqueLargeCategories,
@@ -253,10 +264,15 @@ export function useCashFlowViewModel() {
     incomeLoading,
     activeTab,
     selectedMonth,
-    monthKpis,
+    monthTotals,
+    monthFaces,
+    isCurrentMonth,
+    canGoPrevMonth,
+    canGoNextMonth,
+    goPrevMonth,
+    goNextMonth,
     monthlyConclusion,
     baselineProfile,
-    monthComparison,
     openDetail,
     detailReturn,
     jumpToDetail,

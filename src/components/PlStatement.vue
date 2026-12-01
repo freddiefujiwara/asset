@@ -1,69 +1,60 @@
 <script setup>
 import { computed } from "vue";
-import { formatYen } from "@/domain/format";
+import { formatSignedYen, formatYen } from "@/domain/format";
 
-// 「いつも」の姿を損益計算書（P/L）の形で見せる部品。
-// バーの長さと割合はすべて収入を100%として表す。
+// 選んだ月の収支を損益計算書（P/L）の形で見せる部品。
+// 棒はその月の実額（収入を100%として表す）、棒の中の縦線は「いつも」の位置。
+// 各行の下に「いつも」の額と差を出す。
 const props = defineProps({
+  totals: { type: Object, required: true },
   averages: { type: Object, required: true },
 });
 
 const pct = (value) =>
-  props.averages.income > 0 ? (value / props.averages.income) * 100 : 0;
+  props.totals.income > 0 ? (value / props.totals.income) * 100 : 0;
 const formatPct = (value) => `${pct(value).toFixed(1)}%`;
 const barWidth = (value) => `${Math.min(100, Math.max(0, pct(value)))}%`;
+const tickLeft = (average) =>
+  props.totals.income > 0 && average > 0
+    ? `${Math.min(100, Math.max(0, pct(average)))}%`
+    : null;
 
-const expenseRows = computed(() => [
-  { label: "固定費", value: props.averages.fixed, color: "#38bdf8" },
-  { label: "変動費", value: props.averages.variable, color: "#f59e0b" },
-  { label: "特別な支出", value: props.averages.special, color: "#a855f7" },
+const rows = computed(() => [
+  { key: "income", label: "収入", value: props.totals.income, average: props.averages.income, color: "#22c55e", goodWhenUp: true, kind: "income" },
+  { key: "fixed", label: "固定費", value: props.totals.fixed, average: props.averages.fixed, color: "#38bdf8", goodWhenUp: false, kind: "expense" },
+  { key: "variable", label: "変動費", value: props.totals.variable, average: props.averages.variable, color: "#f59e0b", goodWhenUp: false, kind: "expense" },
+  { key: "special", label: "特別な支出", value: props.totals.special, average: props.averages.special, color: "#a855f7", goodWhenUp: false, kind: "expense" },
+  { key: "expense", label: "支出合計", value: props.totals.expense, average: props.averages.expense, color: "#94a3b8", goodWhenUp: false, kind: "subtotal" },
+  { key: "net", label: "純収支", value: props.totals.net, average: props.averages.net, color: props.totals.net >= 0 ? "#22c55e" : "#ef4444", goodWhenUp: true, kind: "net" },
 ]);
+const deltaClass = (row) => {
+  const diff = row.value - row.average;
+  if (diff === 0) return "is-same";
+  return (diff > 0) === row.goodWhenUp ? "is-good" : "is-bad";
+};
 </script>
 
 <template>
   <div class="pl">
-    <div class="pl-row">
-      <span class="pl-label">収入</span>
-      <span class="pl-bar">
-        <span class="pl-fill" :style="{ width: '100%', background: '#22c55e' }" />
-      </span>
-      <span class="pl-amount amount-value">{{ formatYen(averages.income) }}</span>
-      <span class="pl-pct">100%</span>
-    </div>
-
-    <p class="pl-section">支出</p>
-    <div v-for="row in expenseRows" :key="row.label" class="pl-row pl-indent">
-      <span class="pl-label">{{ row.label }}</span>
-      <span class="pl-bar">
-        <span class="pl-fill" :style="{ width: barWidth(row.value), background: row.color }" />
-      </span>
-      <span class="pl-amount amount-value">{{ formatYen(row.value) }}</span>
-      <span class="pl-pct">{{ formatPct(row.value) }}</span>
-    </div>
-    <div class="pl-row pl-subtotal">
-      <span class="pl-label">支出合計</span>
-      <span class="pl-bar">
-        <span class="pl-fill" :style="{ width: barWidth(averages.expense), background: '#94a3b8' }" />
-      </span>
-      <span class="pl-amount amount-value">{{ formatYen(averages.expense) }}</span>
-      <span class="pl-pct">{{ formatPct(averages.expense) }}</span>
-    </div>
-
-    <div class="pl-row pl-net">
-      <span class="pl-label">純収支</span>
-      <span class="pl-bar">
-        <span
-          class="pl-fill"
-          :style="{
-            width: barWidth(averages.net),
-            background: averages.net >= 0 ? '#22c55e' : '#ef4444',
-          }"
-        />
-      </span>
-      <span class="pl-amount amount-value">{{ formatYen(averages.net) }}</span>
-      <span class="pl-pct">{{ formatPct(averages.net) }}</span>
-    </div>
-    <p class="pl-note">割合は収入を100%とした構成比です。純収支の割合が純収支率です。</p>
+    <template v-for="row in rows" :key="row.key">
+      <p v-if="row.key === 'fixed'" class="pl-section">支出</p>
+      <div
+        class="pl-row"
+        :class="{ 'pl-indent': row.kind === 'expense', 'pl-subtotal': row.kind === 'subtotal', 'pl-net': row.kind === 'net' }"
+      >
+        <span class="pl-label">{{ row.label }}</span>
+        <span class="pl-bar">
+          <span class="pl-fill" :style="{ width: barWidth(row.value), background: row.color }" />
+          <span v-if="tickLeft(row.average) !== null" class="pl-tick" :style="{ left: tickLeft(row.average) }" />
+        </span>
+        <span class="pl-amount amount-value">{{ formatYen(row.value) }}</span>
+        <span class="pl-pct">{{ formatPct(row.value) }}</span>
+      </div>
+      <p class="pl-delta" :class="deltaClass(row)">
+        いつも {{ formatYen(row.average) }} ・ 差 {{ formatSignedYen(row.value - row.average) }}
+      </p>
+    </template>
+    <p class="pl-note">棒はその月の実額、棒の中の縦線はいつもの位置です。割合は収入を100%とした構成比で、純収支の割合が純収支率です。</p>
   </div>
 </template>
 
@@ -87,16 +78,24 @@ const expenseRows = computed(() => [
   color: var(--text-muted, inherit);
 }
 .pl-bar {
+  position: relative;
   display: block;
   height: 14px;
   border-radius: 4px;
   background: var(--surface-muted, rgba(128, 128, 128, 0.15));
-  overflow: hidden;
 }
 .pl-fill {
   display: block;
   height: 100%;
   border-radius: 4px;
+}
+.pl-tick {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  background: var(--text);
+  opacity: 0.75;
 }
 .pl-amount {
   text-align: right;
@@ -108,6 +107,18 @@ const expenseRows = computed(() => [
   font-size: 0.85rem;
   color: var(--text-muted, inherit);
   font-variant-numeric: tabular-nums;
+}
+.pl-delta {
+  margin: -2px 0 4px;
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.pl-delta.is-good {
+  color: #22c55e;
+}
+.pl-delta.is-bad {
+  color: #ef4444;
 }
 .pl-section {
   margin: 8px 0 0;

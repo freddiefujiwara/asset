@@ -2,14 +2,10 @@
 import { computed, nextTick } from "vue";
 import { formatYen } from "@/domain/format";
 import CopyButton from "@/components/CopyButton.vue";
-import CashFlowBarChart from "@/components/CashFlowBarChart.vue";
 import CashFlowTable from "@/components/CashFlowTable.vue";
 import PlStatement from "@/components/PlStatement.vue";
-import DeviationBars from "@/components/DeviationBars.vue";
 import FaceBars from "@/components/FaceBars.vue";
 import IncomeChart from "@/components/IncomeChart.vue";
-import MonthStrip from "@/components/MonthStrip.vue";
-import RhythmStrip from "@/components/RhythmStrip.vue";
 import { useCashFlowViewModel } from "@/features/cashFlow/useCashFlowViewModel";
 
 const monthLabel = (monthKey) => {
@@ -38,8 +34,6 @@ const {
   sortOrder,
   filteredCashFlow,
   kpis,
-  recentMonthlyData,
-  pastAverages,
   uniqueMonths,
   copyTargetMonths,
   uniqueLargeCategories,
@@ -52,10 +46,15 @@ const {
   incomeLoading,
   activeTab,
   selectedMonth,
-  monthKpis,
+  monthTotals,
+  monthFaces,
+  isCurrentMonth,
+  canGoPrevMonth,
+  canGoNextMonth,
+  goPrevMonth,
+  goNextMonth,
   monthlyConclusion,
   baselineProfile,
-  monthComparison,
   detailReturn,
   jumpToDetail,
   backToMonthly,
@@ -72,33 +71,6 @@ const back = async () => {
   await nextTick();
   if (y !== null) window.scrollTo({ top: y });
 };
-const rhythmTopCategory = (month) => {
-  const row = baselineProfile.value.rhythm.find((r) => r.month === month);
-  return String(row?.items[0]?.category ?? "").split("/")[0];
-};
-
-const signedYen = (yen) => `${yen > 0 ? "+" : ""}${formatYen(yen)}`;
-
-// 選んだ月と「いつも」の差（金額と率）。支出は絶対値で比べる。
-const monthDeltas = computed(() => {
-  const base = baselineProfile.value.averages;
-  const current = {
-    income: monthKpis.value.income,
-    expense: Math.abs(monthKpis.value.expense),
-    net: monthKpis.value.net,
-  };
-  const make = (key) => {
-    const diff = current[key] - base[key];
-    return { diff, pct: base[key] > 0 ? Math.round((diff / base[key]) * 100) : null };
-  };
-  return { income: make("income"), expense: make("expense"), net: make("net") };
-});
-const deltaText = (delta) =>
-  `いつもより ${signedYen(delta.diff)}${delta.pct !== null ? `（${delta.pct > 0 ? "+" : ""}${delta.pct}%）` : ""}`;
-
-const hasDeviation = computed(() =>
-  (monthComparison.value?.categories ?? []).some((category) => category.diffYen !== 0),
-);
 </script>
 
 <template>
@@ -135,38 +107,42 @@ const hasDeviation = computed(() =>
           ／ 特別支出 <span class="amount-value">{{ formatYen(monthlyConclusion.specialTotalYen) }}</span>（生活費とは別枠）
         </template>
       </p>
-      <p v-if="monthlyConclusion.isOver" class="meta">違うところは下の「いつもとの差」で確認できます。</p>
+      <p v-if="monthlyConclusion.isOver" class="meta">下の月を先月に合わせると、各行にいつもとの差が出ます。</p>
       <p v-else class="meta">確認は以上です。閉じて大丈夫です。</p>
     </div>
 
     <div class="table-wrap">
-      <h3 class="section-title">いつも（直近12か月平均・当月を除く）</h3>
-      <PlStatement :averages="baselineProfile.averages" />
+      <div class="month-nav">
+        <button type="button" class="month-nav-button" :disabled="!canGoPrevMonth" @click="goPrevMonth">‹ 前月</button>
+        <h3 class="section-title month-nav-title">{{ monthLabel(selectedMonth) }}の収支</h3>
+        <button type="button" class="month-nav-button" :disabled="!canGoNextMonth" @click="goNextMonth">次月 ›</button>
+      </div>
+      <p v-if="isCurrentMonth" class="meta">当月は途中経過です。差は月末まで変わります。</p>
+      <p class="meta">「いつも」は直近12か月（当月を除く）の月平均です。</p>
+      <PlStatement :totals="monthTotals" :averages="baselineProfile.averages" />
 
       <h4 class="sub-title">収入の顔ぶれ</h4>
       <FaceBars
-        v-if="baselineProfile.incomeFaces.length"
-        :faces="baselineProfile.incomeFaces.slice(0, 10)"
-        :months-count="baselineProfile.months.length"
+        v-if="monthFaces.incomeFaces.length"
+        :faces="monthFaces.incomeFaces.slice(0, 10)"
         color="#22c55e"
+        invert
         @select="jumpFace"
       />
       <p v-else class="meta">内訳はありません。</p>
 
       <h4 class="sub-title">固定費の顔ぶれ</h4>
       <FaceBars
-        v-if="baselineProfile.fixedFaces.length"
-        :faces="baselineProfile.fixedFaces.slice(0, 10)"
-        :months-count="baselineProfile.months.length"
+        v-if="monthFaces.fixedFaces.length"
+        :faces="monthFaces.fixedFaces.slice(0, 10)"
         @select="jumpFace"
       />
       <p v-else class="meta">内訳はありません。</p>
 
       <h4 class="sub-title">変動費の顔ぶれ</h4>
       <FaceBars
-        v-if="baselineProfile.variableFaces.length"
-        :faces="baselineProfile.variableFaces.slice(0, 10)"
-        :months-count="baselineProfile.months.length"
+        v-if="monthFaces.variableFaces.length"
+        :faces="monthFaces.variableFaces.slice(0, 10)"
         color="#f59e0b"
         @select="jumpFace"
       />
@@ -174,74 +150,12 @@ const hasDeviation = computed(() =>
 
       <h4 class="sub-title">特別な支出の顔ぶれ</h4>
       <FaceBars
-        v-if="baselineProfile.specialFaces.length"
-        :faces="baselineProfile.specialFaces.slice(0, 10)"
-        :months-count="baselineProfile.months.length"
+        v-if="monthFaces.specialFaces.length"
+        :faces="monthFaces.specialFaces.slice(0, 10)"
         color="#a855f7"
         @select="jumpFace"
       />
       <p v-else class="meta">内訳はありません。</p>
-
-      <h4 class="sub-title">年間のリズム（月ごとの一番大きな支出）</h4>
-      <RhythmStrip
-        :rhythm="baselineProfile.rhythm"
-        @select="(month) => (selectedMonth = month)"
-        @jump="(month) => jump({ month, largeCategory: rhythmTopCategory(month) })"
-      />
-    </div>
-
-    <CashFlowBarChart :data="recentMonthlyData" :show-net="true" :averages="pastAverages" />
-
-    <div class="table-wrap">
-      <h3 class="section-title">いつもとの差</h3>
-      <MonthStrip
-        :months="recentMonthlyData"
-        :selected="selectedMonth"
-        :average="baselineProfile.averages.expense"
-        @select="(month) => (selectedMonth = month)"
-      />
-      <p v-if="monthComparison?.isCurrentMonth" class="meta">当月は途中経過です。差は月末まで変わります。</p>
-
-      <div class="card-grid">
-        <article class="card">
-          <h2>合計収入</h2>
-          <p class="is-positive amount-value">{{ formatYen(monthKpis.income) }}</p>
-          <p class="delta-chip" :class="monthDeltas.income.diff >= 0 ? 'is-good' : 'is-bad'">{{ deltaText(monthDeltas.income) }}</p>
-        </article>
-        <article class="card">
-          <h2>合計支出</h2>
-          <p class="is-negative amount-value">{{ formatYen(Math.abs(monthKpis.expense)) }}</p>
-          <p class="delta-chip" :class="monthDeltas.expense.diff <= 0 ? 'is-good' : 'is-bad'">{{ deltaText(monthDeltas.expense) }}</p>
-        </article>
-        <article class="card">
-          <h2>純収支</h2>
-          <p :class="monthKpis.net >= 0 ? 'is-positive' : 'is-negative'" class="amount-value">
-            {{ formatYen(monthKpis.net) }}
-          </p>
-          <p class="delta-chip" :class="monthDeltas.net.diff >= 0 ? 'is-good' : 'is-bad'">{{ deltaText(monthDeltas.net) }}</p>
-        </article>
-      </div>
-
-      <DeviationBars
-        v-if="hasDeviation"
-        :categories="(monthComparison?.categories ?? []).slice(0, 10)"
-        @select="(category) => jump({ month: selectedMonth, largeCategory: category.label })"
-      />
-      <p v-else class="meta">いつもとの差があるカテゴリはありませんでした。</p>
-
-      <div v-if="monthComparison?.special.items.length" class="review-special">
-        <h4>
-          特別支出（生活費とは別枠）合計
-          <span class="amount-value">{{ formatYen(monthComparison.special.totalYen) }}</span>
-        </h4>
-        <ul class="special-list">
-          <li v-for="item in monthComparison.special.items" :key="`${item.date}-${item.name}`">
-            <span class="special-date">{{ item.date }}</span>
-            <span class="special-name">{{ item.name }}</span>
-            <span class="amount-value">{{ formatYen(item.amountYen) }}</span>
-          </li>
-        </ul>
-      </div>
     </div>
     </template>
 
@@ -411,56 +325,31 @@ const hasDeviation = computed(() =>
   text-align: left;
   cursor: pointer;
 }
-.delta-chip {
-  margin: 4px 0 0;
-  font-size: 0.82rem;
-  font-weight: 600;
-}
-.delta-chip.is-good {
-  color: #22c55e;
-}
-.delta-chip.is-bad {
-  color: #ef4444;
-}
-
-.review-special {
-  margin-top: 16px;
-  border-top: 1px dashed var(--border);
-  padding-top: 12px;
-}
-.review-special h4 {
-  margin: 0 0 6px;
-  font-size: 0.95rem;
-}
-.special-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+.month-nav {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.special-list li {
-  display: flex;
-  align-items: baseline;
+  align-items: center;
+  justify-content: space-between;
   gap: 10px;
-  padding: 6px 10px;
-  border-left: 4px solid #a855f7;
+  margin-bottom: 6px;
+}
+.month-nav-title {
+  margin: 0;
+  text-align: center;
+}
+.month-nav-button {
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
   background: var(--surface-elevated);
-  border-radius: 0 8px 8px 0;
-}
-.special-date {
-  color: var(--muted);
-  font-size: 0.82rem;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
   white-space: nowrap;
 }
-.special-name {
-  flex: 1;
-  min-width: 0;
-}
-.special-list .amount-value {
-  font-weight: 700;
-  white-space: nowrap;
+.month-nav-button:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .filter-grid {

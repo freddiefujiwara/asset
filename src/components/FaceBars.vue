@@ -1,21 +1,29 @@
 <script setup>
 import { computed } from "vue";
-import { formatYen } from "@/domain/format";
+import { formatSignedYen, formatYen } from "@/domain/format";
 
 /**
- * 顔ぶれを「いつもとの差」と同じカード型のバーで見せる。
+ * 選んだ月の顔ぶれをカード型のバーで見せる。
+ * 棒はその月の実額、棒の中の縦線は「いつも」（月平均）の位置。
  * 行のクリックで明細へ掘る。
- * faces: [{ label, large, small, monthlyAvgYen, activeMonths }]
+ * faces: [{ label, large, small, monthYen, averageYen, diffYen }]
+ * invert: 収入用。true のとき「いつもより多い」を良い方向として色付ける。
  */
 const props = defineProps({
   faces: { type: Array, default: () => [] },
-  monthsCount: { type: Number, default: 0 },
   color: { type: String, default: "#38bdf8" },
+  invert: { type: Boolean, default: false },
 });
 const emit = defineEmits(["select"]);
 
-const max = computed(() => Math.max(0, ...props.faces.map((face) => face.monthlyAvgYen)));
-const widthPct = (face) => (max.value ? (face.monthlyAvgYen / max.value) * 100 : 0);
+const max = computed(() =>
+  Math.max(0, ...props.faces.map((face) => Math.max(face.monthYen, face.averageYen))),
+);
+const widthPct = (value) => (max.value ? (value / max.value) * 100 : 0);
+const deltaClass = (face) => {
+  if (face.diffYen === 0) return "is-same";
+  return (face.diffYen > 0) === props.invert ? "is-good" : "is-bad";
+};
 </script>
 
 <template>
@@ -29,12 +37,20 @@ const widthPct = (face) => (max.value ? (face.monthlyAvgYen / max.value) * 100 :
     >
       <span class="face-head">
         <span class="face-label">{{ face.label }}</span>
-        <span class="face-months">{{ monthsCount }}か月中{{ face.activeMonths }}か月</span>
+        <span class="face-usual">いつも {{ formatYen(face.averageYen) }}</span>
       </span>
       <span class="face-track">
-        <span class="face-fill" :style="{ width: `${widthPct(face)}%`, background: color }"></span>
+        <span class="face-fill" :style="{ width: `${widthPct(face.monthYen)}%`, background: color }"></span>
+        <span
+          v-if="face.averageYen > 0"
+          class="face-tick"
+          :style="{ left: `${widthPct(face.averageYen)}%` }"
+        ></span>
       </span>
-      <span class="face-amount amount-value">{{ formatYen(face.monthlyAvgYen) }}</span>
+      <span class="face-side">
+        <span class="face-amount amount-value">{{ formatYen(face.monthYen) }}</span>
+        <span class="face-delta" :class="deltaClass(face)">{{ formatSignedYen(face.diffYen) }}</span>
+      </span>
     </button>
   </div>
 </template>
@@ -68,9 +84,10 @@ const widthPct = (face) => (max.value ? (face.monthlyAvgYen / max.value) * 100 :
   font-weight: 600;
   font-size: 0.92rem;
 }
-.face-months {
+.face-usual {
   font-size: 0.75rem;
   color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 .face-track {
   position: relative;
@@ -78,7 +95,6 @@ const widthPct = (face) => (max.value ? (face.monthlyAvgYen / max.value) * 100 :
   height: 18px;
   border-radius: 5px;
   background: var(--surface-muted, #2a2f3a);
-  overflow: hidden;
 }
 .face-fill {
   position: absolute;
@@ -87,10 +103,36 @@ const widthPct = (face) => (max.value ? (face.monthlyAvgYen / max.value) * 100 :
   bottom: 0;
   border-radius: 5px;
 }
+.face-tick {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  background: var(--text);
+  opacity: 0.75;
+}
+.face-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
 .face-amount {
   font-weight: 700;
   text-align: right;
   white-space: nowrap;
+}
+.face-delta {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.face-delta.is-good {
+  color: #22c55e;
+}
+.face-delta.is-bad {
+  color: #ef4444;
 }
 @media (max-width: 700px) {
   .face-row {
