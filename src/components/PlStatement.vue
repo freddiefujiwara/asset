@@ -7,11 +7,14 @@ import { formatSignedYen, formatYen } from "@/domain/format";
 // 各行の下に「いつも」の額と差を出す。
 // 4区分（収入・固定費・変動費・特別な支出）の行はタップで開き、
 // その月のカテゴリ別内訳（details）をアコーディオンで見せる。
+// 内訳のカテゴリを押すと select（ラベル）を emit し、明細への遷移は親に任せる。
 const props = defineProps({
   totals: { type: Object, required: true },
   averages: { type: Object, required: true },
   details: { type: Object, default: () => ({}) },
 });
+
+const emit = defineEmits(["select"]);
 
 const expandedKey = ref(null);
 const isExpandable = (row) => Array.isArray(props.details[row.key]);
@@ -72,7 +75,7 @@ const deltaClass = (row) => {
         <span class="pl-diff" :class="deltaClass(row)">{{ formatSignedYen(row.value - row.average) }}</span>
       </p>
       <div v-if="isExpandable(row) && expandedKey === row.key" class="pl-detail">
-        <template v-for="cat in details[row.key]" :key="cat.label">
+        <div v-for="cat in details[row.key]" :key="cat.label" class="pl-cat" @click="emit('select', cat.label)">
           <div class="pl-row pl-cat-row">
             <span class="pl-label pl-cat-label">{{ cat.label }}</span>
             <span class="pl-bar">
@@ -86,7 +89,7 @@ const deltaClass = (row) => {
             <span class="pl-usual">いつも {{ formatYen(cat.averageYen) }}</span>
             <span class="pl-diff" :class="deltaClass({ value: cat.monthYen, average: cat.averageYen, goodWhenUp: row.goodWhenUp })">{{ formatSignedYen(cat.diffYen) }}</span>
           </p>
-        </template>
+        </div>
         <p v-if="!details[row.key].length" class="pl-cat-empty">この月の内訳はありません。</p>
       </div>
     </template>
@@ -189,6 +192,11 @@ const deltaClass = (row) => {
   padding: 8px 10px;
   border: 1px solid var(--border, rgba(128, 128, 128, 0.3));
   border-radius: 8px;
+  display: grid;
+  gap: 6px;
+}
+.pl-cat {
+  cursor: pointer;
   display: grid;
   gap: 6px;
 }
