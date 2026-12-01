@@ -1,4 +1,4 @@
-import { getCategoryLabel, getExpenseType, isCashOutEntry, isSpecialExpense } from "./classifiers";
+import { getCategoryLabel, getCategoryParts, getExpenseType, isCashOutEntry, isSpecialExpense } from "./classifiers";
 import { getMonthKey } from "./shared";
 
 // A non-array history (deformed payload, missing section) reads as an
@@ -206,4 +206,57 @@ export function aggregateByType(cashFlow, { averageMonths = 0, excludeCurrentMon
   }
 
   return Object.values(types).filter((t) => t.value > 0);
+}
+
+/**
+ * 月別集計（GAS の cashFlowMonthly と同じ形）を明細から作る。
+ * GAS が集計を返すようになるまでの受け皿と、モックデータ用。
+ * 定義は GAS 側と同一：収入は振替でない入金、支出は isCashOutEntry を
+ * 特別→固定／変動に振り分け、カテゴリは大/中単位で合計する。
+ * @param {Array} cashFlow
+ * @returns {Array<{month: string, income: number, fixed: number, variable: number, special: number, categories: {income: Object, fixed: Object, variable: Object, special: Object}}>}
+ */
+export function buildMonthlyAggregates(cashFlow) {
+  const byMonth = new Map();
+  asRows(cashFlow).forEach((item) => {
+    if (item?.isTransfer) {
+      return;
+    }
+    const month = getMonthKey(item);
+    if (!month) {
+      return;
+    }
+    const amount = Number(item.amount ?? 0);
+    let bucket = null;
+    let value = 0;
+    if (amount > 0) {
+      bucket = "income";
+      value = amount;
+    } else if (amount < 0) {
+      if (!isCashOutEntry(item)) {
+        return;
+      }
+      bucket = isSpecialExpense(item) ? "special" : getExpenseType(item);
+      value = Math.abs(amount);
+    } else {
+      return;
+    }
+    const { large, small } = getCategoryParts(item);
+    const label = small ? `${large}/${small}` : large;
+    let row = byMonth.get(month);
+    if (!row) {
+      row = {
+        month,
+        income: 0,
+        fixed: 0,
+        variable: 0,
+        special: 0,
+        categories: { income: {}, fixed: {}, variable: {}, special: {} },
+      };
+      byMonth.set(month, row);
+    }
+    row[bucket] += value;
+    row.categories[bucket][label] = (row.categories[bucket][label] ?? 0) + value;
+  });
+  return [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month));
 }

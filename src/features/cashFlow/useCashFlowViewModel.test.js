@@ -59,10 +59,10 @@ describe("useCashFlowViewModel", () => {
     expect(vm.monthlyData.value[11].month).toBe("2025-03");
   });
 
-  it("handles review category jump to detail and mfcf export", () => {
+  it("handles category jump to detail and mfcf export", () => {
     const vm = useCashFlowViewModel();
     expect(vm.selectedMonth.value).toBe("2025-01");
-    vm.showReviewCategory("生活");
+    vm.openDetail({ month: "2025-01", largeCategory: "生活" });
     expect(vm.activeTab.value).toBe("detail");
     expect(vm.largeCategoryFilter.value).toBe("生活");
     expect(vm.monthTotals.value.income).toBe(2000);

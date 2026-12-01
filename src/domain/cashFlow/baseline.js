@@ -1,5 +1,3 @@
-import { getCategoryParts, getExpenseType, isCashOutEntry, isSpecialExpense } from "./classifiers";
-import { getMonthKey } from "./shared";
 import { formatMonthKey } from "../home/cards";
 
 /**
@@ -7,23 +5,32 @@ import { formatMonthKey } from "../home/cards";
  * 「いつも」の姿（直近12か月・当月除くの平均と顔ぶれ）を基準として持ち、
  * 画面の数字は選んだ月の実額で出し、差は基準との比較で見せる。
  *
- * 窓の決め方は既存の pastAverages と揃える: 月次集計から当月を除いた
- * 直近12か月。支出の定義は isCashOutEntry（年次キャッシュアウトと共通）。
+ * 入力は月別集計（GAS の cashFlowMonthly、無ければ明細から組み立てる）。
+ * 明細そのものは要らないため、月次タブは全明細の取得を待たずに表示できる。
+ * 窓の決め方は既存の pastAverages と揃える: 集計から当月を除いた直近12か月。
+ * 支出の定義は年次キャッシュアウトと共通（集計側で織り込み済み）。
+ * 平均は円単位に丸める（差額に小数が出ないようにするため）。
  */
+
+const BUCKETS = ["income", "fixed", "variable", "special"];
 
 const asRows = (rows) => (Array.isArray(rows) ? rows : []);
 
-const baselineWindowRows = (monthlyData, now) => {
+const baselineWindowRows = (aggregates, now) => {
   const currentMonth = formatMonthKey(now);
-  return asRows(monthlyData)
+  return asRows(aggregates)
     .filter((row) => row && row.month !== currentMonth)
     .slice(-12);
 };
 
+const splitLabel = (label) => ({
+  large: label.split("/")[0],
+  small: label.split("/").slice(1).join("/"),
+});
+
 /**
  * 「いつも」の姿を作る。
- * @param {Array} cashFlow 正規化済み明細
- * @param {Array} monthlyData aggregateByMonth の結果
+ * @param {Array} aggregates 月別集計（月昇順）
  * @param {Date} [now]
  * @returns {{
  *   months: string[],
@@ -34,47 +41,40 @@ const baselineWindowRows = (monthlyData, now) => {
  *   incomeFaces: Array<{label: string, large: string, small: string, monthlyAvgYen: number, activeMonths: number}>,
  * }}
  */
-export function buildBaselineProfile(cashFlow, monthlyData, now = new Date()) {
-  const windowRows = baselineWindowRows(monthlyData, now);
+export function buildBaselineProfile(aggregates, now = new Date()) {
+  const windowRows = baselineWindowRows(aggregates, now);
   const months = windowRows.map((row) => row.month);
   const count = months.length;
   const sum = (key) => windowRows.reduce((acc, row) => acc + (row[key] || 0), 0);
+  const incomeTotal = sum("income");
+  const expenseTotal = sum("fixed") + sum("variable") + sum("special");
+  const average = (total) => (count ? Math.round(total / count) : 0);
   const averages = {
-    income: count ? sum("income") / count : 0,
-    expense: count ? sum("expense") / count : 0,
-    net: count ? sum("net") / count : 0,
-    fixed: count ? sum("fixed") / count : 0,
-    variable: count ? sum("variable") / count : 0,
-    special: count ? sum("special") / count : 0,
+    income: average(incomeTotal),
+    expense: average(expenseTotal),
+    net: average(incomeTotal - expenseTotal),
+    fixed: average(sum("fixed")),
+    variable: average(sum("variable")),
+    special: average(sum("special")),
   };
 
-  const monthSet = new Set(months);
-  // 顔ぶれは P/L の4区分（収入・固定費・変動費・特別な支出）ごとに、
-  // 中カテゴリ単位で月平均を集める。定義は月次集計（aggregateByMonth）と共通。
+  // 顔ぶれは P/L の4区分ごとに、カテゴリ（大/中）単位で月平均を集める。
   const faceMaps = { income: new Map(), fixed: new Map(), variable: new Map(), special: new Map() };
-  const addFace = (map, item, month, amountYen) => {
-    const { large, small } = getCategoryParts(item);
-    const label = small ? `${large}/${small}` : large;
-    const face = map.get(label) ?? { label, large, small, totalYen: 0, activeMonths: new Set() };
-    face.totalYen += amountYen;
-    face.activeMonths.add(month);
-    map.set(label, face);
-  };
-  asRows(cashFlow).forEach((item) => {
-    const month = getMonthKey(item);
-    if (!month || !monthSet.has(month)) return;
-    if (item.isTransfer) return;
-    const amount = Number(item.amount ?? 0);
-    if (amount > 0) {
-      addFace(faceMaps.income, item, month, amount);
-      return;
-    }
-    if (!isCashOutEntry(item)) return;
-    const amountYen = Math.abs(amount);
-    // cash-out な明細の区分は special / fixed / variable のいずれかになる
-    // （exclude は isCashOutEntry の時点で落ちている）。
-    const type = isSpecialExpense(item) ? "special" : getExpenseType(item);
-    addFace(faceMaps[type], item, month, amountYen);
+  windowRows.forEach((row) => {
+    BUCKETS.forEach((bucket) => {
+      const sums = row.categories?.[bucket] ?? {};
+      Object.entries(sums).forEach(([label, value]) => {
+        const face = faceMaps[bucket].get(label) ?? {
+          label,
+          ...splitLabel(label),
+          totalYen: 0,
+          activeMonths: new Set(),
+        };
+        face.totalYen += Number(value ?? 0);
+        face.activeMonths.add(row.month);
+        faceMaps[bucket].set(label, face);
+      });
+    });
   });
 
   const toFaces = (map) =>
@@ -83,7 +83,7 @@ export function buildBaselineProfile(cashFlow, monthlyData, now = new Date()) {
         label: face.label,
         large: face.large,
         small: face.small,
-        // face は窓の月にある明細からだけ作られるため、count は常に 1 以上。
+        // face は窓の月にある集計からだけ作られるため、count は常に 1 以上。
         monthlyAvgYen: Math.round(face.totalYen / count),
         activeMonths: face.activeMonths.size,
       }))
@@ -97,11 +97,10 @@ export function buildBaselineProfile(cashFlow, monthlyData, now = new Date()) {
 }
 
 /**
- * 選んだ月の顔ぶれを作る。P/L の4区分ごとに中カテゴリ単位でその月の実額を
+ * 選んだ月の顔ぶれを作る。P/L の4区分ごとにカテゴリ単位でその月の実額を
  * 集め、「いつも」（基準の月平均）を並べる。基準にあってその月に無い顔ぶれは
  * 実額0として含める（いつもはあるのに今月は無い、が見えるようにするため）。
- * @param {Array} cashFlow 正規化済み明細
- * @param {string} monthKey 対象月（YYYY-MM）
+ * @param {Object} monthAggregate 対象月の月別集計（無ければ null）
  * @param {ReturnType<typeof buildBaselineProfile>} baseline
  * @returns {{
  *   incomeFaces: Array<{label: string, large: string, small: string, monthYen: number, averageYen: number, diffYen: number}>,
@@ -110,40 +109,18 @@ export function buildBaselineProfile(cashFlow, monthlyData, now = new Date()) {
  *   specialFaces: Array<{label: string, large: string, small: string, monthYen: number, averageYen: number, diffYen: number}>,
  * }}
  */
-export function buildMonthFaces(cashFlow, monthKey, baseline) {
-  const faceMaps = { income: new Map(), fixed: new Map(), variable: new Map(), special: new Map() };
-  asRows(cashFlow).forEach((item) => {
-    if (getMonthKey(item) !== monthKey) return;
-    if (item.isTransfer) return;
-    const amount = Number(item.amount ?? 0);
-    const { large, small } = getCategoryParts(item);
-    const label = small ? `${large}/${small}` : large;
-    const add = (type, amountYen) => {
-      const face = faceMaps[type].get(label) ?? { label, large, small, monthYen: 0 };
-      face.monthYen += amountYen;
-      faceMaps[type].set(label, face);
-    };
-    if (amount > 0) {
-      add("income", amount);
-      return;
-    }
-    if (!isCashOutEntry(item)) return;
-    const type = isSpecialExpense(item) ? "special" : getExpenseType(item);
-    add(type, Math.abs(amount));
-  });
-
-  const merge = (type, baselineFaces) => {
+export function buildMonthFaces(monthAggregate, baseline) {
+  const merge = (bucket, baselineFaces) => {
     const averages = new Map((baselineFaces ?? []).map((face) => [face.label, face.monthlyAvgYen]));
-    const labels = new Set([...faceMaps[type].keys(), ...averages.keys()]);
+    const monthSums = monthAggregate?.categories?.[bucket] ?? {};
+    const labels = new Set([...Object.keys(monthSums), ...averages.keys()]);
     return [...labels]
       .map((label) => {
-        const face = faceMaps[type].get(label);
-        const monthYen = face?.monthYen ?? 0;
+        const monthYen = Number(monthSums[label] ?? 0);
         const averageYen = averages.get(label) ?? 0;
         return {
           label,
-          large: face?.large ?? label.split("/")[0],
-          small: face?.small ?? label.split("/").slice(1).join("/"),
+          ...splitLabel(label),
           monthYen,
           averageYen,
           diffYen: monthYen - averageYen,

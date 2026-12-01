@@ -1,4 +1,5 @@
 import { toNumber, toPercent } from "./parse";
+import { buildMonthlyAggregates } from "./cashFlow/aggregates";
 
 /**
  * normalize層: APIレスポンス契約をアプリ内部ドメイン形に変換する責務のみを持つ。
@@ -140,11 +141,51 @@ function normalizeCashFlowRows(rows) {
   });
 }
 
+const CASH_FLOW_BUCKETS = ["income", "fixed", "variable", "special"];
+
+function normalizeCategorySums(categories) {
+  const source = categories && typeof categories === "object" ? categories : {};
+  const result = {};
+  CASH_FLOW_BUCKETS.forEach((bucket) => {
+    const sums = source[bucket] && typeof source[bucket] === "object" ? source[bucket] : {};
+    const cleaned = {};
+    Object.entries(sums).forEach(([label, value]) => {
+      cleaned[label] = toNumber(value);
+    });
+    result[bucket] = cleaned;
+  });
+  return result;
+}
+
+/**
+ * 月別集計（cashFlowMonthly）を内部形に整える。GAS が返さない場合は
+ * 明細から同じ形を組み立てる（モックや移行期間の受け皿）。
+ * @param {any} api
+ * @param {Array} cashFlow 正規化済み明細
+ */
+function normalizeCashFlowMonthly(api, cashFlow) {
+  if (!Array.isArray(api?.cashFlowMonthly)) {
+    return buildMonthlyAggregates(cashFlow);
+  }
+  return api.cashFlowMonthly
+    .map((entry) => ({
+      month: typeof entry?.month === "string" ? entry.month : "",
+      income: toNumber(entry?.income),
+      fixed: toNumber(entry?.fixed),
+      variable: toNumber(entry?.variable),
+      special: toNumber(entry?.special),
+      categories: normalizeCategorySums(entry?.categories),
+    }))
+    .filter((entry) => entry.month)
+    .sort((a, b) => a.month.localeCompare(b.month));
+}
+
 /**
  * @param {any} api
  */
 export function normalizePortfolio(api) {
   const safeApi = api ?? {};
+  const cashFlow = normalizeCashFlowRows(asArray(safeApi.mfcf));
 
   const assetsByClass = asArray(safeApi.breakdown).map((item) => ({
     name: asText(item?.category),
@@ -180,7 +221,8 @@ export function normalizePortfolio(api) {
       points: asArray(safeApi.details__portfolio_det_po__t0),
       liabilitiesDetail: asArray(safeApi["details__liability_det__t0-liability"]),
     },
-    cashFlow: normalizeCashFlowRows(asArray(safeApi.mfcf)),
+    cashFlow,
+    cashFlowMonthly: normalizeCashFlowMonthly(safeApi, cashFlow),
     cashFlowMonthlyLiving: asArray(safeApi.mfcfMonthlyLiving).map((entry) => ({
       month: typeof entry?.month === "string" ? entry.month : "",
       byCategory:

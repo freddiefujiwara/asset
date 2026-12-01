@@ -23,7 +23,6 @@ const TABS = [
 const {
   loading,
   error,
-  reviewList,
   monthFilter,
   typeFilter,
   largeCategoryFilter,
@@ -53,7 +52,6 @@ const {
   canGoNextMonth,
   goPrevMonth,
   goNextMonth,
-  monthlyConclusion,
   baselineProfile,
   detailReturn,
   jumpToDetail,
@@ -94,23 +92,6 @@ const back = async () => {
     </div>
 
     <template v-if="activeTab === 'monthly'">
-    <div v-if="monthlyConclusion" class="table-wrap conclusion-card">
-      <h3 class="section-title">先月（{{ monthLabel(monthlyConclusion.month) }}・確定分）の結論</h3>
-      <p v-if="monthlyConclusion.isOver" class="conclusion-headline">
-        生活費は平均より +{{ monthlyConclusion.overRatePct }}% です<template v-if="monthlyConclusion.topCategory">。主因は {{ monthlyConclusion.topCategory.label }} です</template>
-      </p>
-      <p v-else class="conclusion-headline">生活費は平常の範囲です</p>
-      <p class="meta">
-        生活費 <span class="amount-value">{{ formatYen(reviewList.livingCostYen) }}</span>
-        ／ 直近12か月平均 <span class="amount-value">{{ formatYen(reviewList.averageLivingCostYen) }}</span>
-        <template v-if="monthlyConclusion.specialTotalYen">
-          ／ 特別支出 <span class="amount-value">{{ formatYen(monthlyConclusion.specialTotalYen) }}</span>（生活費とは別枠）
-        </template>
-      </p>
-      <p v-if="monthlyConclusion.isOver" class="meta">下の月を先月に合わせると、各行にいつもとの差が出ます。</p>
-      <p v-else class="meta">確認は以上です。閉じて大丈夫です。</p>
-    </div>
-
     <div class="table-wrap">
       <div class="month-nav">
         <button type="button" class="month-nav-button" :disabled="!canGoPrevMonth" @click="goPrevMonth">‹ 前月</button>
@@ -301,12 +282,6 @@ const back = async () => {
 </template>
 
 <style scoped>
-.conclusion-headline {
-  font-size: 1.25rem;
-  font-weight: 700;
-  margin: 8px 0;
-}
-
 .sub-title {
   margin: 18px 0 8px;
   font-size: 0.95rem;

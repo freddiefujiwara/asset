@@ -146,6 +146,77 @@ describe("normalizePortfolio", () => {
     expect(normalizePortfolio({}).cashFlowMonthlyLiving).toEqual([]);
   });
 
+  it("normalizes cashFlowMonthly entries and sorts them by month", () => {
+    const normalized = normalizePortfolio({
+      cashFlowMonthly: [
+        {
+          month: "2026-02",
+          income: "1000",
+          fixed: 100,
+          variable: 200,
+          special: 300,
+          categories: {
+            income: { "収入/給与": "1000" },
+            fixed: { "食費/食料品": 100 },
+            variable: {},
+            special: {},
+          },
+        },
+        { month: "2026-01", income: 500, categories: null },
+        { month: 202601, income: 1, categories: { income: "not-an-object" } },
+        null,
+      ],
+    });
+    expect(normalized.cashFlowMonthly).toEqual([
+      {
+        month: "2026-01",
+        income: 500,
+        fixed: 0,
+        variable: 0,
+        special: 0,
+        categories: { income: {}, fixed: {}, variable: {}, special: {} },
+      },
+      {
+        month: "2026-02",
+        income: 1000,
+        fixed: 100,
+        variable: 200,
+        special: 300,
+        categories: {
+          income: { "収入/給与": 1000 },
+          fixed: { "食費/食料品": 100 },
+          variable: {},
+          special: {},
+        },
+      },
+    ]);
+  });
+
+  it("builds cashFlowMonthly from mfcf rows when the payload has none", () => {
+    const normalized = normalizePortfolio({
+      mfcf: [
+        { date: "2026-01-05", amount: 700000, category: "収入/給与", is_transfer: false, name: "給与" },
+        { date: "2026-01-10", amount: -1000, category: "食費/食料品", is_transfer: false, name: "スーパー" },
+      ],
+    });
+    expect(normalized.cashFlowMonthly).toEqual([
+      {
+        month: "2026-01",
+        income: 700000,
+        fixed: 1000,
+        variable: 0,
+        special: 0,
+        categories: {
+          income: { "収入/給与": 700000 },
+          fixed: { "食費/食料品": 1000 },
+          variable: {},
+          special: {},
+        },
+      },
+    ]);
+    expect(normalizePortfolio({}).cashFlowMonthly).toEqual([]);
+  });
+
   it("deduplicates visually duplicated cashFlow rows", () => {
     const normalized = normalizePortfolio({
       mfcf: [
