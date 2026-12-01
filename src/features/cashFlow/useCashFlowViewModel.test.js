@@ -86,62 +86,19 @@ describe("useCashFlowViewModel", () => {
     expect(vm.monthlyData.value[11].month).toBe("2025-03");
   });
 
-  it("handles category jump to detail and mfcf export", () => {
+  it("handles detail filters and mfcf export", () => {
     const vm = createVm();
     expect(vm.selectedMonth.value).toBe("2025-01");
-    vm.openDetail({ month: "2025-01", largeCategory: "生活" });
+    vm.activeTab.value = "detail";
+    vm.monthFilter.value = "2025-01";
+    vm.largeCategoryFilter.value = "生活";
     expect(vm.activeTab.value).toBe("detail");
     expect(vm.largeCategoryFilter.value).toBe("生活");
     expect(vm.monthTotals.value.income).toBe(2000);
     expect(vm.getMonthlyMfcfJson("2025-01")).toContain("2025-01-01");
   });
 
-  it("opens detail from a baseline face or a month difference", () => {
-    const vm = createVm();
-    vm.openDetail({ largeCategory: "住宅", smallCategory: "ローン返済" });
-    expect(vm.activeTab.value).toBe("detail");
-    expect(vm.monthFilter.value).toBe("");
-    expect(vm.largeCategoryFilter.value).toBe("住宅");
-    expect(vm.smallCategoryFilter.value).toBe("ローン返済");
-    vm.openDetail({ month: "2025-01", largeCategory: "食費" });
-    expect(vm.monthFilter.value).toBe("2025-01");
-    expect(vm.smallCategoryFilter.value).toBe("");
-    vm.openDetail();
-    expect(vm.largeCategoryFilter.value).toBe("");
-  });
-
-  it("jumpToDetail pushes the detail URL and the state follows the URL", async () => {
-    const vm = createVm();
-    vm.jumpToDetail({ month: "2025-01", largeCategory: "食費" });
-    const detailPath = `/cash-flow/detail/202501/l:${encodeURIComponent("食費")}/date-desc`;
-    expect(push).toHaveBeenCalledWith(expect.objectContaining({ path: detailPath }));
-    // URL が変わると、状態は URL から復元される。
-    routeRef.fullPath = detailPath;
-    await nextTick();
-    expect(vm.activeTab.value).toBe("detail");
-    expect(vm.monthFilter.value).toBe("2025-01");
-    expect(vm.largeCategoryFilter.value).toBe("食費");
-    // 「月次に戻る」は明細の月の月次 URL へ進む。
-    push.mockClear();
-    vm.backToMonthly();
-    expect(push).toHaveBeenCalledWith(expect.objectContaining({ path: "/cash-flow/202501" }));
-    expect(back).not.toHaveBeenCalled();
-  });
-
-  it("jumpToDetail without params pushes the plain detail URL and skips a redundant push", async () => {
-    const vm = createVm();
-    vm.jumpToDetail();
-    expect(push).toHaveBeenCalledWith(
-      expect.objectContaining({ path: "/cash-flow/detail/all/all/date-desc" }),
-    );
-    routeRef.fullPath = "/cash-flow/detail/all/all/date-desc";
-    await nextTick();
-    push.mockClear();
-    vm.jumpToDetail();
-    expect(push).not.toHaveBeenCalled();
-  });
-
-  it("backToMonthly without a jump pushes the monthly URL of the detail month", () => {
+  it("backToMonthly pushes the monthly URL of the detail month", () => {
     routeRef.fullPath = "/cash-flow/detail/202501/all/date-desc";
     const vm = createVm();
     expect(vm.activeTab.value).toBe("detail");
@@ -212,7 +169,10 @@ describe("useCashFlowViewModel", () => {
 
   it("openDetailTab always starts from the plain detail view", async () => {
     const vm = createVm();
-    vm.openDetail({ month: "2025-01", largeCategory: "生活", smallCategory: "食費" });
+    vm.activeTab.value = "detail";
+    vm.monthFilter.value = "2025-01";
+    vm.largeCategoryFilter.value = "生活";
+    vm.smallCategoryFilter.value = "食費";
     vm.handleSort({ key: "amount", order: "asc" });
     vm.includeTransfers.value = false;
     await nextTick();
@@ -266,7 +226,9 @@ describe("useCashFlowViewModel", () => {
     replace.mockClear();
     routeRef.fullPath = "/cash-flow/yearly";
     await nextTick();
-    vm.openDetail({ month: "2025-01", largeCategory: "生活" });
+    vm.monthFilter.value = "2025-01";
+    vm.largeCategoryFilter.value = "生活";
+    vm.activeTab.value = "detail";
     await nextTick();
     expect(replace).toHaveBeenCalledWith({
       path: `/cash-flow/detail/202501/l:${encodeURIComponent("生活")}/date-desc`,
@@ -298,23 +260,22 @@ describe("useCashFlowViewModel", () => {
 
   it("restores state when the URL changes (browser back)", async () => {
     const vm = createVm();
-    vm.jumpToDetail({ month: "2025-01", largeCategory: "食費" });
+    routeRef.fullPath = `/cash-flow/detail/202501/l:${encodeURIComponent("食費")}/date-desc`;
     await nextTick();
+    expect(vm.activeTab.value).toBe("detail");
+    expect(vm.largeCategoryFilter.value).toBe("食費");
     routeRef.fullPath = "/cash-flow/202501";
     await nextTick();
     expect(vm.activeTab.value).toBe("monthly");
     expect(vm.selectedMonth.value).toBe("2025-01");
   });
 
-  it("builds the baseline profile, the month totals and the month faces", () => {
+  it("builds the baseline profile and the month totals", () => {
     const vm = createVm();
     expect(vm.baselineProfile.value).toHaveProperty("averages");
-    expect(vm.baselineProfile.value).toHaveProperty("fixedFaces");
     expect(vm.monthTotals.value).toEqual({
       income: 2000, expense: 1000, net: 1000, fixed: 0, variable: 1000, special: 0,
     });
-    expect(vm.monthFaces.value.incomeFaces[0]).toMatchObject({ monthYen: 2000, averageYen: 2000, diffYen: 0 });
-    expect(vm.monthFaces.value.variableFaces[0]).toMatchObject({ monthYen: 1000 });
     expect(vm.isCurrentMonth.value).toBe(false);
   });
 
