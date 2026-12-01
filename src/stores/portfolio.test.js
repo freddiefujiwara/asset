@@ -162,7 +162,9 @@ describe("portfolio store", () => {
     expect(store.dataScope).toBe("full");
 
     await store.ensureFullData();
-    expect(dataFetch).toHaveBeenCalledTimes(1);
+    // The initial load retried the dropped request twice (3 calls);
+    // ensureFullData added none for sample data.
+    expect(dataFetch).toHaveBeenCalledTimes(3);
   });
 
   it("does not publish data before the family config has loaded", async () => {
@@ -336,7 +338,9 @@ describe("portfolio store", () => {
     const store = usePortfolioStore();
     await store.fetchPortfolio();
 
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    // Each of the two requests (data + family config) is retried
+    // twice before the failure is treated as terminal.
+    expect(fetchMock).toHaveBeenCalledTimes(6);
     expect(store.source).toBe("");
     expect(store.data).toBe(null);
     expect(store.error).toContain("CORS blocked API request");
@@ -368,8 +372,46 @@ describe("portfolio store", () => {
     await store.fetchPortfolio();
     await store.fetchPortfolio();
 
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(6);
     expect(store.error).toContain("CORS blocked API request");
+  });
+
+  it("retries a dropped request and recovers without user action", async () => {
+    globalThis.localStorage.getItem.mockReturnValue("token-123");
+    const dataFetch = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("Load failed"))
+      .mockResolvedValue(successResponse({ breakdown: [] }));
+    stubFetchWithFamilyConfig(dataFetch);
+
+    const store = usePortfolioStore();
+    await store.fetchPortfolio();
+
+    expect(dataFetch).toHaveBeenCalledTimes(2);
+    expect(store.source).toBe("live");
+    expect(store.error).toBe("");
+    expect(store.data).toBeTruthy();
+  });
+
+  it("reports a communication failure instead of mock when every retry is dropped", async () => {
+    globalThis.localStorage.getItem.mockReturnValue("token-123");
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError("Load failed"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const store = usePortfolioStore();
+    await store.fetchPortfolio();
+
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+    expect(store.source).toBe("");
+    expect(store.data).toBe(null);
+    expect(store.error).toContain("通信に失敗しました");
+
+    // The state is not terminal: the next load tries again and
+    // recovers once the network does.
+    stubFetchWithFamilyConfig(vi.fn().mockResolvedValue(successResponse({ breakdown: [] })));
+    await store.fetchPortfolio();
+    expect(store.source).toBe("live");
+    expect(store.error).toBe("");
   });
 
 
