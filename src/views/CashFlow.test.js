@@ -48,12 +48,9 @@ vi.mock("@/composables/usePortfolioData", () => ({
 }));
 
 const routeRef = reactive({ fullPath: "/cash-flow/202501", path: "/cash-flow/202501", hash: "" });
-// 本物の vue-router の動きに合わせる：path に含めたクエリ文字列は
-// 落ち、query フィールドに分けて渡した分だけが URL に残る。
+// 状態はすべてパスに載るので、location の path がそのまま URL になる。
 const applyLocation = (location) => {
-  const path = String(location.path).split("?")[0];
-  const query = location.query ? `?${new URLSearchParams(location.query)}` : "";
-  routeRef.fullPath = `${path}${query}`;
+  routeRef.fullPath = String(location.path);
 };
 const replace = vi.fn(applyLocation);
 const push = vi.fn(applyLocation);
@@ -65,7 +62,7 @@ vi.mock("vue-router", () => ({
 import CashFlow from "./CashFlow.vue";
 
 describe("CashFlow view: accordion open state round trip", () => {
-  it("writes ?open= on expand, carries it to detail, and restores on back", async () => {
+  it("writes /open/<section> on expand, carries it to detail, and restores on back", async () => {
     const wrapper = mount(CashFlow, { global: { plugins: [createPinia()] } });
     await nextTick();
     const rows = wrapper.findAll(".pl-row");
@@ -73,16 +70,16 @@ describe("CashFlow view: accordion open state round trip", () => {
     await rows[1].trigger("click");
     await nextTick();
     expect(wrapper.find(".pl-detail").exists()).toBe(true);
-    expect(routeRef.fullPath).toBe("/cash-flow/202501?open=fixed");
+    expect(routeRef.fullPath).toBe("/cash-flow/202501/open/fixed");
 
     await wrapper.findAll(".pl-cat")[0].trigger("click");
     await nextTick();
     expect(routeRef.fullPath).toContain("/cash-flow/detail/202501/");
-    expect(routeRef.fullPath).toContain("?open=fixed");
+    expect(routeRef.fullPath).toContain("/open/fixed");
 
     await wrapper.find(".back-to-monthly").trigger("click");
     await nextTick();
-    expect(routeRef.fullPath).toBe("/cash-flow/202501?open=fixed");
+    expect(routeRef.fullPath).toBe("/cash-flow/202501/open/fixed");
     expect(wrapper.find(".pl-detail").exists()).toBe(true);
   });
 });
