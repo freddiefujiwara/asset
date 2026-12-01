@@ -224,8 +224,9 @@ export function buildYearCategoryDetails(aggregates, year) {
  * @param {string} endMonth 対象月（"YYYY-MM"）。集計に無い月は
  *   その月の手前で切り、空配列を返す。
  * @param {number} [count]
- * @returns {Array<{month: string, income: number, expense: number, net: number}>}
- *   月昇順。支出合計は fixed + variable + special。
+ * @returns {Array<{month: string, income: number, fixed: number, variable: number, special: number, expense: number, net: number}>}
+ *   月昇順。支出合計は fixed + variable + special。内訳も返すのは、
+ *   グラフの下に年次と同じ形のテーブルを出すため。
  */
 export function buildMonthlyTrend(aggregates, endMonth, count = 12) {
   const rows = asRows(aggregates);
@@ -235,7 +236,10 @@ export function buildMonthlyTrend(aggregates, endMonth, count = 12) {
   }
   return rows.slice(Math.max(0, endIndex - count + 1), endIndex + 1).map((row) => {
     const income = row.income || 0;
-    const expense = (row.fixed || 0) + (row.variable || 0) + (row.special || 0);
-    return { month: row.month, income, expense, net: income - expense };
+    const fixed = row.fixed || 0;
+    const variable = row.variable || 0;
+    const special = row.special || 0;
+    const expense = fixed + variable + special;
+    return { month: row.month, income, fixed, variable, special, expense, net: income - expense };
   });
 }

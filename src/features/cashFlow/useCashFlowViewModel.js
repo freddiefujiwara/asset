@@ -377,7 +377,8 @@ export function useCashFlowViewModel() {
     }
   };
 
-  // 月次グラフ（TrendChart）の行。棒は収入と支出合計、線は純収支
+  // 月次グラフ（TrendChart）の行。役割は年次と揃え、棒は収入と
+  // 純収支（年次の手取り−支出にあたる「残り」）、線は支出合計
   // （月次側の系列定義は CashFlow.vue の MONTH_LINE_SERIES）。
   const monthlyChartRows = computed(() =>
     monthlyTrend.value.map((row) => {
@@ -386,8 +387,8 @@ export function useCashFlowViewModel() {
         key: row.month,
         label: `${year}/${Number(month)}`,
         barPrimary: row.income,
-        barSecondary: row.expense,
-        lines: { net: row.net },
+        barSecondary: row.net,
+        lines: { expense: row.expense },
       };
     }),
   );

@@ -115,3 +115,26 @@ describe("CashFlow yearly round trip", () => {
     expect(wrapper.find(".pl-detail").exists()).toBe(true);
   });
 });
+
+describe("CashFlow view: monthly trend box", () => {
+  it("shows the trend box with the chart and a table of the trailing months", async () => {
+    routeRef.fullPath = "/cash-flow/202501";
+    routeRef.path = "/cash-flow/202501";
+    const wrapper = mount(CashFlow, { global: { plugins: [createPinia()] } });
+    await nextTick();
+    const trendSection = wrapper
+      .findAll("section.table-wrap")
+      .find((section) => section.text().includes("収支の推移（直近12か月）"));
+    expect(trendSection).toBeTruthy();
+    expect(trendSection.find(".trend-chart svg").exists()).toBe(true);
+    expect(trendSection.find("table").exists()).toBe(true);
+    // テーブルは年次と同じ形（期間・金額の列）で、その月の実額を出す。
+    expect(trendSection.text()).toContain("2025年1月");
+    expect(trendSection.text()).toContain("¥900,000");
+    expect(trendSection.text()).toContain("¥400,000");
+    expect(trendSection.text()).toContain("¥500,000");
+    // 凡例は年次と同じ役割（棒＝収入・純収支、線＝支出合計）。
+    const legend = trendSection.findAll(".legend-item").map((item) => item.text());
+    expect(legend).toEqual(["収入", "純収支", "支出合計"]);
+  });
+});
