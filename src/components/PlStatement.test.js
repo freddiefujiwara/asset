@@ -105,6 +105,7 @@ describe("PlStatement accordion details", () => {
     expect(diffs[1].classes()).toContain("is-good");
     await rows[1].trigger("click");
     expect(wrapper.find(".pl-detail").exists()).toBe(false);
+    expect(wrapper.emitted("update:expandedKey")).toEqual([["fixed"], [""]]);
   });
 
   it("内訳が空の区分ではその旨を出す", async () => {
@@ -128,13 +129,32 @@ describe("PlStatement category select", () => {
     fixed: [{ label: "住宅/ローン返済", monthYen: 200_000, averageYen: 180_000, diffYen: 20_000 }],
   };
 
-  it("カテゴリを押すと select でラベルを渡す", async () => {
+  it("カテゴリを押すと select で区分とラベルを渡す", async () => {
     const wrapper = mount(PlStatement, { props: { totals, averages, details } });
     const rows = wrapper.findAll(".pl-row");
     await rows[1].trigger("click"); // 固定費を開く
     const cats = wrapper.findAll(".pl-cat");
     expect(cats).toHaveLength(1);
     await cats[0].trigger("click");
-    expect(wrapper.emitted("select")).toEqual([["住宅/ローン返済"]]);
+    expect(wrapper.emitted("select")).toEqual([[{ section: "fixed", label: "住宅/ローン返済" }]]);
+  });
+});
+
+describe("PlStatement controlled expandedKey", () => {
+  const details = {
+    fixed: [{ label: "住宅/ローン返済", monthYen: 200_000, averageYen: 180_000, diffYen: 20_000 }],
+    variable: [],
+  };
+
+  it("expandedKey を渡すと最初から開き、付け替えると追随する", async () => {
+    const wrapper = mount(PlStatement, { props: { totals, averages, details, expandedKey: "fixed" } });
+    expect(wrapper.find(".pl-detail").text()).toContain("住宅/ローン返済");
+    await wrapper.setProps({ expandedKey: "variable" });
+    expect(wrapper.find(".pl-detail").text()).toContain("この月の内訳はありません");
+    await wrapper.setProps({ expandedKey: "" });
+    expect(wrapper.find(".pl-detail").exists()).toBe(false);
+    // undefined に戻しても（同期なしの使い方）表示は変わらない。
+    await wrapper.setProps({ expandedKey: undefined });
+    expect(wrapper.find(".pl-detail").exists()).toBe(false);
   });
 });

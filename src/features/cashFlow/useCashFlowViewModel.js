@@ -24,8 +24,11 @@ const DISPLAY_MONTHS_COUNT = 12;
 // filter は + でつないだトークン列（t:種別、l:大カテゴリ、s:小カテゴリ、
 // q:検索語、x:振替を含めない）。何も無ければ all。
 // sort は <キー>-<向き>（例 date-desc）。値の中の記号は percent-encode する。
+// P/L のアコーディオンの開閉は ?open=<区分キー> で表す。明細の URL にも
+// 引き継ぎ、「月次に戻る」やブラウザの戻るで同じ開閉状態に戻れるようにする。
 const SORT_KEYS = ["date", "amount", "name", "category", "isTransfer"];
 const TYPE_FILTERS = ["fixed", "variable", "exclude"];
+const PL_SECTIONS = ["income", "fixed", "variable", "special"];
 
 const safeDecode = (value) => {
   try {
@@ -90,25 +93,35 @@ function parseSortSegment(segment) {
 
 // route.fullPath の先頭（? や # の前）が、まだ encode されたままのパス。
 const encodedPathOf = (fullPath) => (fullPath ?? "").split(/[?#]/)[0];
+// # の前まで（パス＋クエリ）。?open= まで含めて URL を比べるために使う。
+const pathAndQueryOf = (fullPath) => (fullPath ?? "").split("#")[0];
+
+function parseOpenParam(fullPath) {
+  const query = (fullPath ?? "").split("#")[0].split("?")[1] ?? "";
+  const token = query.split("&").find((part) => part.startsWith("open="));
+  const value = token ? token.slice("open=".length) : "";
+  return PL_SECTIONS.includes(value) ? value : "";
+}
 
 function parseCashFlowPath(fullPath) {
   const segments = encodedPathOf(fullPath).split("/").filter((part) => part.length > 0);
   if (segments[0] !== "cash-flow") {
     return null;
   }
+  const open = parseOpenParam(fullPath);
   if (segments.length === 1) {
-    return { tab: "monthly", month: "" };
+    return { tab: "monthly", month: "", open };
   }
   if (segments.length === 2 && segments[1] === "yearly") {
-    return { tab: "yearly" };
+    return { tab: "yearly", open };
   }
   if (segments.length === 2 && segments[1] === "detail") {
     // /cash-flow/detail は明細の入口。素の明細（全月・絞り込みなし）として
     // 読み、URL は正規形（/detail/all/all/date-desc）へ寄せる。
-    return { tab: "detail", month: "", filters: parseFilterSegment("all"), sort: parseSortSegment("") };
+    return { tab: "detail", month: "", filters: parseFilterSegment("all"), sort: parseSortSegment(""), open };
   }
   if (segments.length === 2) {
-    return { tab: "monthly", month: monthParamToKey(segments[1]) };
+    return { tab: "monthly", month: monthParamToKey(segments[1]), open };
   }
   if (segments.length === 5 && segments[1] === "detail") {
     return {
@@ -116,19 +129,21 @@ function parseCashFlowPath(fullPath) {
       month: monthParamToKey(segments[2]),
       filters: parseFilterSegment(segments[3]),
       sort: parseSortSegment(segments[4]),
+      open,
     };
   }
   return null;
 }
 
-function buildCashFlowPath({ tab, month, filters, sortKey, sortOrder }) {
+function buildCashFlowPath({ tab, month, filters, sortKey, sortOrder, open = "" }) {
   if (tab === "yearly") {
     return "/cash-flow/yearly";
   }
+  const suffix = PL_SECTIONS.includes(open) ? `?open=${open}` : "";
   if (tab === "detail") {
-    return `/cash-flow/detail/${monthKeyToParam(month)}/${buildFilterSegment(filters)}/${sortKey}-${sortOrder}`;
+    return `/cash-flow/detail/${monthKeyToParam(month)}/${buildFilterSegment(filters)}/${sortKey}-${sortOrder}${suffix}`;
   }
-  return month ? `/cash-flow/${monthKeyToParam(month)}` : "/cash-flow";
+  return `${month ? `/cash-flow/${monthKeyToParam(month)}` : "/cash-flow"}${suffix}`;
 }
 
 /**
@@ -171,6 +186,9 @@ export function useCashFlowViewModel() {
   });
   // 月次タブで表示する月。データが来たら最新の明細がある月に合わせる。
   const selectedMonth = ref("");
+  // P/L のアコーディオンで開いている区分（"" は全部閉じている）。
+  // 明細にいる間も保持し、月次へ戻ったときに同じ状態を復元する。
+  const plOpenSection = ref("");
 
   // 画面の対象は、最新の明細がある月を基準に直近12か月分だけにする
   // （全期間分は明細一覧もグラフも重く、古い月の確認は不要なため）。
@@ -210,6 +228,7 @@ export function useCashFlowViewModel() {
     if (months.length > 0) {
       selectedMonth.value = months[months.length - 1].month;
     }
+    plOpenSection.value = "";
     activeTab.value = "monthly";
   };
 
@@ -219,21 +238,30 @@ export function useCashFlowViewModel() {
     resetFilters();
     sortKey.value = "date";
     sortOrder.value = "desc";
+    plOpenSection.value = "";
     activeTab.value = "detail";
   };
 
   // 「月次に戻る」は、明細で見ている月の月次 URL へ進む。
+  // アコーディオンの開閉状態も引き継ぎ、同じ見た目に戻れるようにする。
   const backToMonthly = () => {
     const month = monthFilter.value || selectedMonth.value;
-    router.push({ path: month ? `/cash-flow/${monthKeyToParam(month)}` : "/cash-flow", hash: route.hash });
+    const path = buildCashFlowPath({ tab: "monthly", month, open: plOpenSection.value });
+    router.push({ path, hash: route.hash });
   };
 
   // P/L のアコーディオンでカテゴリを押したときの遷移。選んだ月と
   // そのカテゴリ（大/小）で絞った明細 URL へ履歴を積んで進む
   // （状態は URL から復元される。ブラウザの戻るで月次へ戻れる）。
+  // 明細 URL にも開いていた区分（?open=）を引き継ぎ、「月次に戻る」
+  // でも同じアコーディオンが開いた状態に戻れるようにする。
   // ラベルは集計側の「大カテゴリ/小カテゴリ」表記で、小が無い場合は大だけ。
-  const jumpToCategoryDetail = (label) => {
+  const jumpToCategoryDetail = ({ section = "", label = "" } = {}) => {
     const [largeCategory = "", ...rest] = String(label ?? "").split("/");
+    const open = PL_SECTIONS.includes(section) ? section : "";
+    if (open) {
+      plOpenSection.value = open;
+    }
     const path = buildCashFlowPath({
       tab: "detail",
       month: selectedMonth.value,
@@ -246,8 +274,9 @@ export function useCashFlowViewModel() {
       },
       sortKey: sortKey.value,
       sortOrder: sortOrder.value,
+      open,
     });
-    if (path !== encodedPathOf(route.fullPath)) {
+    if (path !== pathAndQueryOf(route.fullPath)) {
       router.push({ path, hash: route.hash });
     }
   };
@@ -389,6 +418,7 @@ export function useCashFlowViewModel() {
       return;
     }
     activeTab.value = parsed.tab;
+    plOpenSection.value = parsed.open;
     if (parsed.tab === "monthly" && parsed.month) {
       selectedMonth.value = parsed.month;
     }
@@ -420,8 +450,9 @@ export function useCashFlowViewModel() {
       },
       sortKey: sortKey.value,
       sortOrder: sortOrder.value,
+      open: plOpenSection.value,
     });
-    if (target === encodedPathOf(route.fullPath)) {
+    if (target === pathAndQueryOf(route.fullPath)) {
       return;
     }
     router.replace({ path: target, hash: route.hash });
@@ -430,6 +461,7 @@ export function useCashFlowViewModel() {
     [
       activeTab,
       selectedMonth,
+      plOpenSection,
       monthFilter,
       typeFilter,
       largeCategoryFilter,
@@ -476,6 +508,7 @@ export function useCashFlowViewModel() {
     incomeLoading,
     activeTab,
     selectedMonth,
+    plOpenSection,
     monthTotals,
     isCurrentMonth,
     canGoPrevMonth,

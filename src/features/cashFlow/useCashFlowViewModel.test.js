@@ -386,30 +386,36 @@ describe("useCashFlowViewModel", () => {
 });
 
 describe("jumpToCategoryDetail", () => {
-  it("pushes the detail URL for the selected month and category", () => {
+  it("pushes the detail URL for the selected month and category, carrying the open section", () => {
     routeRef.fullPath = "/cash-flow/202502";
     const vm = createVm();
     expect(vm.selectedMonth.value).toBe("2025-02");
     push.mockClear();
-    vm.jumpToCategoryDetail("食費/食料品");
+    vm.jumpToCategoryDetail({ section: "fixed", label: "食費/食料品" });
     const filter = `l:${encodeURIComponent("食費")}+s:${encodeURIComponent("食料品")}`;
     expect(push).toHaveBeenCalledWith(
-      expect.objectContaining({ path: `/cash-flow/detail/202502/${filter}/date-desc` }),
+      expect.objectContaining({ path: `/cash-flow/detail/202502/${filter}/date-desc?open=fixed` }),
     );
+    expect(vm.plOpenSection.value).toBe("fixed");
   });
 
-  it("handles a label without a small category", () => {
+  it("handles a label without a small category, an unknown section and no arguments", () => {
     routeRef.fullPath = "/cash-flow/202502";
     const vm = createVm();
     push.mockClear();
-    vm.jumpToCategoryDetail("その他入金");
+    vm.jumpToCategoryDetail({ section: "expense", label: "その他入金" });
     expect(push).toHaveBeenCalledWith(
       expect.objectContaining({
         path: `/cash-flow/detail/202502/l:${encodeURIComponent("その他入金")}/date-desc`,
       }),
     );
     push.mockClear();
-    vm.jumpToCategoryDetail(null);
+    vm.jumpToCategoryDetail({ label: null });
+    expect(push).toHaveBeenCalledWith(
+      expect.objectContaining({ path: "/cash-flow/detail/202502/all/date-desc" }),
+    );
+    push.mockClear();
+    vm.jumpToCategoryDetail();
     expect(push).toHaveBeenCalledWith(
       expect.objectContaining({ path: "/cash-flow/detail/202502/all/date-desc" }),
     );
@@ -418,10 +424,62 @@ describe("jumpToCategoryDetail", () => {
   it("does not push when already on that detail URL", () => {
     const filter = `l:${encodeURIComponent("食費")}+s:${encodeURIComponent("食料品")}`;
     // selectedMonth は明細データの最新月（このフィクスチャでは 2025-05）になる。
-    routeRef.fullPath = `/cash-flow/detail/202505/${filter}/date-desc`;
+    routeRef.fullPath = `/cash-flow/detail/202505/${filter}/date-desc?open=fixed`;
     const vm = createVm();
     push.mockClear();
-    vm.jumpToCategoryDetail("食費/食料品");
+    vm.jumpToCategoryDetail({ section: "fixed", label: "食費/食料品" });
     expect(push).not.toHaveBeenCalled();
+  });
+});
+
+describe("plOpenSection URL state", () => {
+  it("restores the open section from the monthly URL and writes changes back", async () => {
+    routeRef.fullPath = "/cash-flow/202501?open=variable";
+    const vm = createVm();
+    expect(vm.plOpenSection.value).toBe("variable");
+    replace.mockClear();
+    vm.plOpenSection.value = "fixed";
+    await nextTick();
+    expect(replace).toHaveBeenCalledWith(
+      expect.objectContaining({ path: "/cash-flow/202501?open=fixed" }),
+    );
+    replace.mockClear();
+    vm.plOpenSection.value = "";
+    await nextTick();
+    expect(replace).toHaveBeenCalledWith(
+      expect.objectContaining({ path: "/cash-flow/202501" }),
+    );
+  });
+
+  it("ignores an unknown open value and unrelated query params", () => {
+    routeRef.fullPath = "/cash-flow/202502?open=expense";
+    const vm = createVm();
+    expect(vm.plOpenSection.value).toBe("");
+    routeRef.fullPath = "/cash-flow/202502?foo=1";
+    const vm2 = createVm();
+    expect(vm2.plOpenSection.value).toBe("");
+  });
+
+  it("backToMonthly keeps the open section from the detail URL", () => {
+    const filter = `l:${encodeURIComponent("食費")}+s:${encodeURIComponent("食料品")}`;
+    routeRef.fullPath = `/cash-flow/detail/202501/${filter}/date-desc?open=fixed`;
+    const vm = createVm();
+    expect(vm.plOpenSection.value).toBe("fixed");
+    push.mockClear();
+    vm.backToMonthly();
+    expect(push).toHaveBeenCalledWith(
+      expect.objectContaining({ path: "/cash-flow/202501?open=fixed" }),
+    );
+  });
+
+  it("openMonthlyTab and openDetailTab close the section", () => {
+    routeRef.fullPath = "/cash-flow/202501?open=fixed";
+    const vm = createVm();
+    expect(vm.plOpenSection.value).toBe("fixed");
+    vm.openMonthlyTab();
+    expect(vm.plOpenSection.value).toBe("");
+    vm.plOpenSection.value = "variable";
+    vm.openDetailTab();
+    expect(vm.plOpenSection.value).toBe("");
   });
 });
