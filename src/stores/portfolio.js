@@ -72,6 +72,31 @@ function buildApiUrl(scope) {
   return url.toString();
 }
 
+// The API sits behind a Google redirect, and mobile Safari in
+// particular drops the request now and then ("Load failed"). A
+// dropped request says nothing about the credentials or the data,
+// so retry a few times before treating the load as failed. Only
+// network-level rejections are retried: an HTTP response (even an
+// error one) is a definitive answer from the server.
+const FETCH_RETRY_DELAYS_MS = [300, 900];
+
+async function fetchWithRetry(url) {
+  let lastError;
+  for (let attempt = 0; attempt <= FETCH_RETRY_DELAYS_MS.length; attempt += 1) {
+    try {
+      return await fetch(url);
+    } catch (error) {
+      lastError = error;
+      if (attempt < FETCH_RETRY_DELAYS_MS.length) {
+        await new Promise((resolve) => {
+          setTimeout(resolve, FETCH_RETRY_DELAYS_MS[attempt]);
+        });
+      }
+    }
+  }
+  throw lastError;
+}
+
 function buildActionUrl(action, { idToken = "", sessionToken = "", shareToken = "" } = {}) {
   const url = new URL(API_URL);
   url.searchParams.set("action", action);
@@ -146,7 +171,7 @@ export const usePortfolioStore = defineStore("portfolio", {
             (error) => error,
           );
       try {
-        const response = await fetch(apiUrl);
+        const response = await fetchWithRetry(apiUrl);
         if (!response.ok) {
           throw new Error(`HTTP ${response.status}`);
         }
@@ -221,6 +246,19 @@ export const usePortfolioStore = defineStore("portfolio", {
           return;
         }
 
+        if (sessionToken && message.toLowerCase().includes("load failed")) {
+          // Safari's network-failure message, after the retries
+          // above already ran. The session is not at fault and the
+          // sample data would only mislead, so report a plain
+          // communication failure and let the next update press
+          // try again (unlike the terminal CORS state above).
+          this.error = "通信に失敗しました。ネットワークの状態を確認して、もう一度「更新」を押してください。";
+          this.data = null;
+          this.source = "";
+          this.rawResponse = null;
+          return;
+        }
+
         this.error = `${message} (fallback to mock)`;
         this.rawResponse = sampleApi;
         this.data = normalizePortfolio(sampleApi);
@@ -247,7 +285,7 @@ export const usePortfolioStore = defineStore("portfolio", {
     // authenticated the portfolio data (owner session or share
     // token). Throws on any failure; the caller decides the state.
     async fetchFamilyConfig({ sessionToken = "", shareToken = "" } = {}) {
-      const response = await fetch(
+      const response = await fetchWithRetry(
         buildActionUrl("family_config", { sessionToken, shareToken }),
       );
       if (!response.ok) {
