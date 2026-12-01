@@ -122,3 +122,19 @@ describe("PlStatement accordion details", () => {
     expect(wrapper.find(".pl-detail").exists()).toBe(false);
   });
 });
+
+describe("PlStatement category select", () => {
+  const details = {
+    fixed: [{ label: "住宅/ローン返済", monthYen: 200_000, averageYen: 180_000, diffYen: 20_000 }],
+  };
+
+  it("カテゴリを押すと select でラベルを渡す", async () => {
+    const wrapper = mount(PlStatement, { props: { totals, averages, details } });
+    const rows = wrapper.findAll(".pl-row");
+    await rows[1].trigger("click"); // 固定費を開く
+    const cats = wrapper.findAll(".pl-cat");
+    expect(cats).toHaveLength(1);
+    await cats[0].trigger("click");
+    expect(wrapper.emitted("select")).toEqual([["住宅/ローン返済"]]);
+  });
+});

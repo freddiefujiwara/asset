@@ -228,6 +228,30 @@ export function useCashFlowViewModel() {
     router.push({ path: month ? `/cash-flow/${monthKeyToParam(month)}` : "/cash-flow", hash: route.hash });
   };
 
+  // P/L のアコーディオンでカテゴリを押したときの遷移。選んだ月と
+  // そのカテゴリ（大/小）で絞った明細 URL へ履歴を積んで進む
+  // （状態は URL から復元される。ブラウザの戻るで月次へ戻れる）。
+  // ラベルは集計側の「大カテゴリ/小カテゴリ」表記で、小が無い場合は大だけ。
+  const jumpToCategoryDetail = (label) => {
+    const [largeCategory = "", ...rest] = String(label ?? "").split("/");
+    const path = buildCashFlowPath({
+      tab: "detail",
+      month: selectedMonth.value,
+      filters: {
+        type: "",
+        large: largeCategory,
+        small: rest.join("/"),
+        search: "",
+        includeTransfers: includeTransfers.value,
+      },
+      sortKey: sortKey.value,
+      sortOrder: sortOrder.value,
+    });
+    if (path !== encodedPathOf(route.fullPath)) {
+      router.push({ path, hash: route.hash });
+    }
+  };
+
   // 月次タブの土台は月別集計（GAS の cashFlowMonthly）。明細が
   // recent スコープ（直近2か月）しか無くても、集計は全期間分あるため
   // 「いつも」の基準も選んだ月の実額も正しく出せる。集計が無いデータ
@@ -463,5 +487,6 @@ export function useCashFlowViewModel() {
     openMonthlyTab,
     openDetailTab,
     backToMonthly,
+    jumpToCategoryDetail,
   };
 }

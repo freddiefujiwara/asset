@@ -384,3 +384,44 @@ describe("useCashFlowViewModel", () => {
     expect(vm.copyTargetMonths.value).toEqual(["2025-05", "2025-04", "2025-03", "2025-02", "2025-01"]);
   });
 });
+
+describe("jumpToCategoryDetail", () => {
+  it("pushes the detail URL for the selected month and category", () => {
+    routeRef.fullPath = "/cash-flow/202502";
+    const vm = createVm();
+    expect(vm.selectedMonth.value).toBe("2025-02");
+    push.mockClear();
+    vm.jumpToCategoryDetail("食費/食料品");
+    const filter = `l:${encodeURIComponent("食費")}+s:${encodeURIComponent("食料品")}`;
+    expect(push).toHaveBeenCalledWith(
+      expect.objectContaining({ path: `/cash-flow/detail/202502/${filter}/date-desc` }),
+    );
+  });
+
+  it("handles a label without a small category", () => {
+    routeRef.fullPath = "/cash-flow/202502";
+    const vm = createVm();
+    push.mockClear();
+    vm.jumpToCategoryDetail("その他入金");
+    expect(push).toHaveBeenCalledWith(
+      expect.objectContaining({
+        path: `/cash-flow/detail/202502/l:${encodeURIComponent("その他入金")}/date-desc`,
+      }),
+    );
+    push.mockClear();
+    vm.jumpToCategoryDetail(null);
+    expect(push).toHaveBeenCalledWith(
+      expect.objectContaining({ path: "/cash-flow/detail/202502/all/date-desc" }),
+    );
+  });
+
+  it("does not push when already on that detail URL", () => {
+    const filter = `l:${encodeURIComponent("食費")}+s:${encodeURIComponent("食料品")}`;
+    // selectedMonth は明細データの最新月（このフィクスチャでは 2025-05）になる。
+    routeRef.fullPath = `/cash-flow/detail/202505/${filter}/date-desc`;
+    const vm = createVm();
+    push.mockClear();
+    vm.jumpToCategoryDetail("食費/食料品");
+    expect(push).not.toHaveBeenCalled();
+  });
+});
