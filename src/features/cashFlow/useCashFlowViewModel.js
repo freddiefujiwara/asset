@@ -102,6 +102,11 @@ function parseCashFlowPath(fullPath) {
   if (segments.length === 2 && segments[1] === "yearly") {
     return { tab: "yearly" };
   }
+  if (segments.length === 2 && segments[1] === "detail") {
+    // /cash-flow/detail は明細の入口。素の明細（全月・絞り込みなし）として
+    // 読み、URL は正規形（/detail/all/all/date-desc）へ寄せる。
+    return { tab: "detail", month: "", filters: parseFilterSegment("all"), sort: parseSortSegment("") };
+  }
   if (segments.length === 2) {
     return { tab: "monthly", month: monthParamToKey(segments[1]) };
   }
@@ -208,6 +213,15 @@ export function useCashFlowViewModel() {
     largeCategoryFilter.value = largeCategory;
     smallCategoryFilter.value = smallCategory;
     searchFilter.value = "";
+    activeTab.value = "detail";
+  };
+
+  // 明細タブを開くときは、いつも素の明細（全月・絞り込みなし・
+  // 新しい順）から始める。前回の絞り込みは引き継がない。
+  const openDetailTab = () => {
+    resetFilters();
+    sortKey.value = "date";
+    sortOrder.value = "desc";
     activeTab.value = "detail";
   };
 
@@ -478,6 +492,7 @@ export function useCashFlowViewModel() {
     goNextMonth,
     baselineProfile,
     openDetail,
+    openDetailTab,
     jumpToDetail,
     backToMonthly,
   };

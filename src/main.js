@@ -20,6 +20,7 @@ const router = createRouter({
     // /cash-flow は入口で、表示する月が決まり次第 /cash-flow/YYYYMM へ寄せる。
     { path: "/cash-flow", component: CashFlow },
     { path: "/cash-flow/yearly", component: CashFlow },
+    { path: "/cash-flow/detail", component: CashFlow },
     { path: "/cash-flow/:yyyymm(\\d{6})", component: CashFlow },
     { path: "/cash-flow/detail/:yyyymm(\\d{6}|all)/:filter/:sort", component: CashFlow },
     { path: "/fire", component: FireSimulator },

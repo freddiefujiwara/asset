@@ -161,6 +161,40 @@ describe("useCashFlowViewModel", () => {
     expect(vm.sortOrder.value).toBe("asc");
   });
 
+  it("restores the plain detail view from the bare detail URL", () => {
+    routeRef.fullPath = "/cash-flow/detail";
+    const vm = createVm();
+    expect(vm.activeTab.value).toBe("detail");
+    expect(vm.monthFilter.value).toBe("");
+    expect(vm.largeCategoryFilter.value).toBe("");
+    expect(vm.sortKey.value).toBe("date");
+    expect(vm.sortOrder.value).toBe("desc");
+    expect(vm.includeTransfers.value).toBe(true);
+  });
+
+  it("openDetailTab always starts from the plain detail view", async () => {
+    const vm = createVm();
+    vm.openDetail({ month: "2025-01", largeCategory: "生活", smallCategory: "食費" });
+    vm.handleSort({ key: "amount", order: "asc" });
+    vm.includeTransfers.value = false;
+    await nextTick();
+    replace.mockClear();
+    routeRef.fullPath = "/cash-flow/detail/202501/all/amount-asc";
+    await nextTick();
+    vm.openDetailTab();
+    expect(vm.activeTab.value).toBe("detail");
+    expect(vm.monthFilter.value).toBe("");
+    expect(vm.largeCategoryFilter.value).toBe("");
+    expect(vm.smallCategoryFilter.value).toBe("");
+    expect(vm.includeTransfers.value).toBe(true);
+    expect(vm.sortKey.value).toBe("date");
+    expect(vm.sortOrder.value).toBe("desc");
+    await nextTick();
+    expect(replace).toHaveBeenCalledWith(
+      expect.objectContaining({ path: "/cash-flow/detail/all/all/date-desc" }),
+    );
+  });
+
   it("falls back to defaults for unknown filter tokens and sort in the URL", () => {
     routeRef.fullPath = "/cash-flow/detail/all/z:1+t:bogus+broken+q:%E3%81/unknown-side";
     const vm = createVm();
