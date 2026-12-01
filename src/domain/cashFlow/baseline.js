@@ -1,12 +1,11 @@
 import { getCategoryParts, getExpenseType, isCashOutEntry, isSpecialExpense } from "./classifiers";
 import { getMonthKey } from "./shared";
-import { formatMonthKey, listSpecialExpenses } from "../home/cards";
+import { formatMonthKey } from "../home/cards";
 
 /**
- * キャッシュフロー全面改定（0→1→2）の土台。
- * 0: 「いつも」の姿（直近12か月・当月除くの平均と顔ぶれと年間リズム）
- * 1: 選んだ月と「いつも」の差
- * 2: 掘る操作はビュー側が明細タブへ渡す（ここは材料だけ返す）
+ * 月次タブの土台。
+ * 「いつも」の姿（直近12か月・当月除くの平均と顔ぶれ）を基準として持ち、
+ * 画面の数字は選んだ月の実額で出し、差は基準との比較で見せる。
  *
  * 窓の決め方は既存の pastAverages と揃える: 月次集計から当月を除いた
  * 直近12か月。支出の定義は isCashOutEntry（年次キャッシュアウトと共通）。
@@ -14,10 +13,6 @@ import { formatMonthKey, listSpecialExpenses } from "../home/cards";
 
 const asRows = (rows) => (Array.isArray(rows) ? rows : []);
 
-/** 1か月あたりのリズム表示に出す大きな支出の件数。 */
-export const RHYTHM_ITEMS_PER_MONTH = 2;
-
-/** 固定費の顔ぶれに出す件数の上限（ビュー側の表示上限とは別に、判定材料として全件返す）。 */
 const baselineWindowRows = (monthlyData, now) => {
   const currentMonth = formatMonthKey(now);
   return asRows(monthlyData)
@@ -37,7 +32,6 @@ const baselineWindowRows = (monthlyData, now) => {
  *   variableFaces: Array<{label: string, large: string, small: string, monthlyAvgYen: number, activeMonths: number}>,
  *   specialFaces: Array<{label: string, large: string, small: string, monthlyAvgYen: number, activeMonths: number}>,
  *   incomeFaces: Array<{label: string, large: string, small: string, monthlyAvgYen: number, activeMonths: number}>,
- *   rhythm: Array<{month: string, items: Array<{date: string, name: string, category: string, amountYen: number}>}>,
  * }}
  */
 export function buildBaselineProfile(cashFlow, monthlyData, now = new Date()) {
@@ -66,7 +60,6 @@ export function buildBaselineProfile(cashFlow, monthlyData, now = new Date()) {
     face.activeMonths.add(month);
     map.set(label, face);
   };
-  const rhythmMap = new Map(months.map((month) => [month, []]));
   asRows(cashFlow).forEach((item) => {
     const month = getMonthKey(item);
     if (!month || !monthSet.has(month)) return;
@@ -82,12 +75,6 @@ export function buildBaselineProfile(cashFlow, monthlyData, now = new Date()) {
     // （exclude は isCashOutEntry の時点で落ちている）。
     const type = isSpecialExpense(item) ? "special" : getExpenseType(item);
     addFace(faceMaps[type], item, month, amountYen);
-    rhythmMap.get(month).push({
-      date: item.date,
-      name: item.name,
-      category: item.category,
-      amountYen,
-    });
   });
 
   const toFaces = (map) =>
@@ -106,77 +93,69 @@ export function buildBaselineProfile(cashFlow, monthlyData, now = new Date()) {
   const specialFaces = toFaces(faceMaps.special);
   const incomeFaces = toFaces(faceMaps.income);
 
-  const rhythm = months.map((month) => ({
-    month,
-    items: rhythmMap
-      .get(month)
-      .sort((a, b) => b.amountYen - a.amountYen)
-      .slice(0, RHYTHM_ITEMS_PER_MONTH),
-  }));
-
-  return { months, averages, fixedFaces, variableFaces, specialFaces, incomeFaces, rhythm };
+  return { months, averages, fixedFaces, variableFaces, specialFaces, incomeFaces };
 }
 
 /**
- * 選んだ月と「いつも」の差を作る。大カテゴリ単位で、その月の実額と
- * 基準（窓の月平均）を並べ、差額の絶対値が大きい順に返す。
+ * 選んだ月の顔ぶれを作る。P/L の4区分ごとに中カテゴリ単位でその月の実額を
+ * 集め、「いつも」（基準の月平均）を並べる。基準にあってその月に無い顔ぶれは
+ * 実額0として含める（いつもはあるのに今月は無い、が見えるようにするため）。
  * @param {Array} cashFlow 正規化済み明細
  * @param {string} monthKey 対象月（YYYY-MM）
  * @param {ReturnType<typeof buildBaselineProfile>} baseline
- * @param {Date} [now]
+ * @returns {{
+ *   incomeFaces: Array<{label: string, large: string, small: string, monthYen: number, averageYen: number, diffYen: number}>,
+ *   fixedFaces: Array<{label: string, large: string, small: string, monthYen: number, averageYen: number, diffYen: number}>,
+ *   variableFaces: Array<{label: string, large: string, small: string, monthYen: number, averageYen: number, diffYen: number}>,
+ *   specialFaces: Array<{label: string, large: string, small: string, monthYen: number, averageYen: number, diffYen: number}>,
+ * }}
  */
-export function buildMonthComparison(cashFlow, monthKey, baseline, now = new Date()) {
-  const rows = asRows(cashFlow);
-  const windowMonths = baseline?.months ?? [];
-  const count = windowMonths.length;
-  const monthSet = new Set(windowMonths);
-  const windowTotals = new Map();
-  const monthTotals = new Map();
-  let income = 0;
-  let expense = 0;
-
-  rows.forEach((item) => {
-    const month = getMonthKey(item);
-    if (!month) return;
-    const isTarget = month === monthKey;
-    if (!isTarget && !monthSet.has(month)) return;
+export function buildMonthFaces(cashFlow, monthKey, baseline) {
+  const faceMaps = { income: new Map(), fixed: new Map(), variable: new Map(), special: new Map() };
+  asRows(cashFlow).forEach((item) => {
+    if (getMonthKey(item) !== monthKey) return;
     if (item.isTransfer) return;
-    if (Number(item.amount) > 0) {
-      if (isTarget) income += Number(item.amount);
+    const amount = Number(item.amount ?? 0);
+    const { large, small } = getCategoryParts(item);
+    const label = small ? `${large}/${small}` : large;
+    const add = (type, amountYen) => {
+      const face = faceMaps[type].get(label) ?? { label, large, small, monthYen: 0 };
+      face.monthYen += amountYen;
+      faceMaps[type].set(label, face);
+    };
+    if (amount > 0) {
+      add("income", amount);
       return;
     }
     if (!isCashOutEntry(item)) return;
-    const amountYen = Math.abs(Number(item.amount));
-    const { large } = getCategoryParts(item);
-    if (isTarget) {
-      monthTotals.set(large, (monthTotals.get(large) ?? 0) + amountYen);
-      expense += amountYen;
-    } else {
-      windowTotals.set(large, (windowTotals.get(large) ?? 0) + amountYen);
-    }
+    const type = isSpecialExpense(item) ? "special" : getExpenseType(item);
+    add(type, Math.abs(amount));
   });
 
-  const labels = new Set([...windowTotals.keys(), ...monthTotals.keys()]);
-  const categories = [...labels]
-    .map((label) => {
-      const monthYen = monthTotals.get(label) ?? 0;
-      const averageYen = count ? Math.round((windowTotals.get(label) ?? 0) / count) : 0;
-      return { label, monthYen, averageYen, diffYen: monthYen - averageYen };
-    })
-    .sort((a, b) => Math.abs(b.diffYen) - Math.abs(a.diffYen));
-
-  const specialItems = listSpecialExpenses(rows, monthKey);
+  const merge = (type, baselineFaces) => {
+    const averages = new Map((baselineFaces ?? []).map((face) => [face.label, face.monthlyAvgYen]));
+    const labels = new Set([...faceMaps[type].keys(), ...averages.keys()]);
+    return [...labels]
+      .map((label) => {
+        const face = faceMaps[type].get(label);
+        const monthYen = face?.monthYen ?? 0;
+        const averageYen = averages.get(label) ?? 0;
+        return {
+          label,
+          large: face?.large ?? label.split("/")[0],
+          small: face?.small ?? label.split("/").slice(1).join("/"),
+          monthYen,
+          averageYen,
+          diffYen: monthYen - averageYen,
+        };
+      })
+      .sort((a, b) => b.monthYen - a.monthYen || b.averageYen - a.averageYen);
+  };
 
   return {
-    month: monthKey,
-    isCurrentMonth: monthKey === formatMonthKey(now),
-    income,
-    expense,
-    net: income - expense,
-    categories,
-    special: {
-      totalYen: specialItems.reduce((sum, item) => sum + item.amountYen, 0),
-      items: specialItems,
-    },
+    incomeFaces: merge("income", baseline?.incomeFaces),
+    fixedFaces: merge("fixed", baseline?.fixedFaces),
+    variableFaces: merge("variable", baseline?.variableFaces),
+    specialFaces: merge("special", baseline?.specialFaces),
   };
 }

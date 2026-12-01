@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBaselineProfile, buildMonthComparison } from "./baseline";
+import { buildBaselineProfile, buildMonthFaces } from "./baseline";
 
 const NOW = new Date(2026, 11, 1); // 2026-12-01（当月は 2026-12）
 const WINDOW = [
@@ -99,24 +99,12 @@ describe("buildBaselineProfile", () => {
     ]);
   });
 
-  it("金額の無い明細は0として扱う（顔ぶれ・リズムに金額を足さない）", () => {
+  it("金額の無い明細は0として扱う（顔ぶれに金額を足さない）", () => {
     const rows = [entry("2026-11-05", undefined, "住宅/ローン返済")];
     const profile = buildBaselineProfile(rows, monthlyData, NOW);
     expect(profile.fixedFaces).toEqual([
       { label: "住宅/ローン返済", large: "住宅", small: "ローン返済", monthlyAvgYen: 0, activeMonths: 1 },
     ]);
-    const november = profile.rhythm.find((row) => row.month === "2026-11");
-    expect(november.items[0].amountYen).toBe(0);
-  });
-
-  it("年間のリズムは月ごとの大きな支出トップ2（除外と振替は含めない）", () => {
-    const profile = buildBaselineProfile(cashFlow, monthlyData, NOW);
-    const march = profile.rhythm.find((row) => row.month === "2026-03");
-    expect(march.items.map((item) => item.amountYen)).toEqual([100_000, 61_000]);
-    const may = profile.rhythm.find((row) => row.month === "2026-05");
-    expect(may.items).toEqual([]);
-    const december = profile.rhythm.find((row) => row.month === "2025-12");
-    expect(december.items.map((item) => item.amountYen)).toEqual([61_000, 4_000]);
   });
 
   it("月次集計に無い項目は0として平均する", () => {
@@ -133,55 +121,69 @@ describe("buildBaselineProfile", () => {
     expect(profile.variableFaces).toEqual([]);
     expect(profile.specialFaces).toEqual([]);
     expect(profile.incomeFaces).toEqual([]);
-    expect(profile.rhythm).toEqual([]);
   });
 });
 
-describe("buildMonthComparison", () => {
+describe("buildMonthFaces", () => {
   const baseline = buildBaselineProfile(cashFlow, monthlyData, NOW);
 
-  it("大カテゴリ単位で、その月と基準（月平均）の差を差額順に返す", () => {
-    const comparison = buildMonthComparison(cashFlow, "2026-11", baseline, NOW);
-    expect(comparison.month).toBe("2026-11");
-    expect(comparison.isCurrentMonth).toBe(false);
-    expect(comparison.income).toBe(900_000);
-    expect(comparison.expense).toBe(80_000);
-    expect(comparison.net).toBe(820_000);
-    expect(comparison.categories).toEqual([
-      { label: "特別な支出", monthYen: 0, averageYen: 12_500, diffYen: -12_500 },
-      { label: "住宅", monthYen: 61_000, averageYen: 50_833, diffYen: 10_167 },
-      { label: "食費", monthYen: 10_000, averageYen: 1_667, diffYen: 8_333 },
-      { label: "交通費", monthYen: 5_000, averageYen: 0, diffYen: 5_000 },
-      { label: "水道・光熱費", monthYen: 0, averageYen: 750, diffYen: -750 },
-      { label: "保険", monthYen: 4_000, averageYen: 3_333, diffYen: 667 },
-      { label: "通信費", monthYen: 0, averageYen: 83, diffYen: -83 },
+  it("その月の実額に「いつも」（月平均）と差を並べて返す", () => {
+    const faces = buildMonthFaces(cashFlow, "2026-11", baseline);
+    expect(faces.incomeFaces).toEqual([
+      { label: "収入/給与", large: "収入", small: "給与", monthYen: 900_000, averageYen: 141_667, diffYen: 758_333 },
     ]);
-    expect(comparison.special).toEqual({ totalYen: 0, items: [] });
+    expect(faces.fixedFaces).toEqual([
+      { label: "住宅/ローン返済", large: "住宅", small: "ローン返済", monthYen: 61_000, averageYen: 55_917, diffYen: 5_083 },
+      { label: "食費/食料品", large: "食費", small: "食料品", monthYen: 10_000, averageYen: 2_500, diffYen: 7_500 },
+      { label: "保険/医療保険", large: "保険", small: "医療保険", monthYen: 4_000, averageYen: 3_667, diffYen: 333 },
+      { label: "水道・光熱費", large: "水道・光熱費", small: "", monthYen: 0, averageYen: 750, diffYen: -750 },
+      { label: "通信費/情報サービス", large: "通信費", small: "情報サービス", monthYen: 0, averageYen: 83, diffYen: -83 },
+    ]);
+    expect(faces.variableFaces).toEqual([
+      { label: "交通費/電車", large: "交通費", small: "電車", monthYen: 5_000, averageYen: 417, diffYen: 4_583 },
+    ]);
   });
 
-  it("特別支出は明細つきで分けて返す", () => {
-    const comparison = buildMonthComparison(cashFlow, "2026-03", baseline, NOW);
-    expect(comparison.special.totalYen).toBe(150_000);
-    expect(comparison.special.items.map((item) => item.amountYen)).toEqual([50_000, 100_000]);
+  it("基準にあってその月に無い顔ぶれは実額0で含める", () => {
+    const faces = buildMonthFaces(cashFlow, "2026-11", baseline);
+    expect(faces.specialFaces).toEqual([
+      { label: "特別な支出/家具・家電", large: "特別な支出", small: "家具・家電", monthYen: 0, averageYen: 8_333, diffYen: -8_333 },
+      { label: "特別な支出/その他特別な支出", large: "特別な支出", small: "その他特別な支出", monthYen: 0, averageYen: 4_167, diffYen: -4_167 },
+    ]);
   });
 
-  it("当月は isCurrentMonth が立つ", () => {
-    const comparison = buildMonthComparison(cashFlow, "2026-12", baseline, NOW);
-    expect(comparison.isCurrentMonth).toBe(true);
-    expect(comparison.expense).toBe(0);
+  it("特別な支出のある月は実額で返す（除外と振替は含めない）", () => {
+    const faces = buildMonthFaces(cashFlow, "2026-03", baseline);
+    expect(faces.specialFaces[0]).toEqual({
+      label: "特別な支出/家具・家電", large: "特別な支出", small: "家具・家電",
+      monthYen: 100_000, averageYen: 8_333, diffYen: 91_667,
+    });
   });
 
   it("基準が無い場合は平均を0として、その月の分だけ返す", () => {
-    const comparison = buildMonthComparison(cashFlow, "2026-11", null, NOW);
-    const food = comparison.categories.find((category) => category.label === "食費");
-    expect(food).toEqual({ label: "食費", monthYen: 10_000, averageYen: 0, diffYen: 10_000 });
+    const faces = buildMonthFaces(cashFlow, "2026-11", null);
+    expect(faces.fixedFaces).toEqual([
+      { label: "住宅/ローン返済", large: "住宅", small: "ローン返済", monthYen: 61_000, averageYen: 0, diffYen: 61_000 },
+      { label: "食費/食料品", large: "食費", small: "食料品", monthYen: 10_000, averageYen: 0, diffYen: 10_000 },
+      { label: "保険/医療保険", large: "保険", small: "医療保険", monthYen: 4_000, averageYen: 0, diffYen: 4_000 },
+    ]);
+    expect(faces.specialFaces).toEqual([]);
   });
 
-  it("明細が無い場合はゼロで返す", () => {
-    const comparison = buildMonthComparison(undefined, "2026-11", baseline, NOW);
-    expect(comparison.income).toBe(0);
-    expect(comparison.expense).toBe(0);
-    expect(comparison.categories).toEqual([]);
-    expect(comparison.special).toEqual({ totalYen: 0, items: [] });
+  it("金額の無い明細は0として扱う（顔ぶれに金額を足さない）", () => {
+    const faces = buildMonthFaces([entry("2026-11-05", undefined, "住宅/ローン返済")], "2026-11", null);
+    expect(faces.fixedFaces).toEqual([
+      { label: "住宅/ローン返済", large: "住宅", small: "ローン返済", monthYen: 0, averageYen: 0, diffYen: 0 },
+    ]);
+    expect(faces.incomeFaces).toEqual([]);
+  });
+
+  it("明細が無い場合は基準の顔ぶれが実額0で返る", () => {
+    const faces = buildMonthFaces(undefined, "2026-11", baseline);
+    expect(faces.incomeFaces).toEqual([
+      { label: "収入/給与", large: "収入", small: "給与", monthYen: 0, averageYen: 141_667, diffYen: -141_667 },
+    ]);
+    const empty = buildMonthFaces(undefined, "2026-11", null);
+    expect(empty).toEqual({ incomeFaces: [], fixedFaces: [], variableFaces: [], specialFaces: [] });
   });
 });
