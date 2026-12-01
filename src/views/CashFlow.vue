@@ -53,10 +53,22 @@ const {
   goNextMonth,
   baselineProfile,
   monthDetails,
+  selectedYear,
+  yearStatement,
+  yearDetails,
+  isCurrentYear,
+  canGoPrevYear,
+  canGoNextYear,
+  goPrevYear,
+  goNextYear,
+  isYearFilter,
   openMonthlyTab,
   openDetailTab,
+  openYearlyTab,
   backToMonthly,
+  backToYearly,
   jumpToCategoryDetail,
+  jumpToCategoryDetailFromYear,
 } = useCashFlowViewModel();
 
 // 月次タブは入口（最新の月）から、明細タブは素の明細（全月・
@@ -66,12 +78,15 @@ const selectTab = (tab) => {
     openMonthlyTab();
   } else if (tab.id === "detail") {
     openDetailTab();
+  } else if (tab.id === "yearly") {
+    openYearlyTab();
   } else {
     activeTab.value = tab.id;
   }
 };
 
-const back = () => backToMonthly();
+// 年次から来た明細（年単位の絞り込み）では、戻り先は月次ではなく年次。
+const back = () => (isYearFilter.value ? backToYearly() : backToMonthly());
 </script>
 
 <template>
@@ -109,7 +124,8 @@ const back = () => backToMonthly();
 
     <template v-else-if="activeTab === 'detail'">
     <button type="button" class="back-to-monthly" @click="back">
-      ← 月次に戻る<template v-if="monthFilter">（{{ monthLabel(monthFilter) }}の月次）</template>
+      <template v-if="isYearFilter">← 年次に戻る（{{ monthFilter }}年の年次）</template>
+      <template v-else>← 月次に戻る<template v-if="monthFilter">（{{ monthLabel(monthFilter) }}の月次）</template></template>
     </button>
     <div class="filter-section table-wrap">
       <h3 class="section-title">フィルター</h3>
@@ -118,6 +134,7 @@ const back = () => backToMonthly();
           <label>月</label>
           <select v-model="monthFilter">
             <option value="">すべて</option>
+            <option v-if="isYearFilter" :value="monthFilter">{{ monthFilter }}年（年単位）</option>
             <option v-for="m in uniqueMonths" :key="m" :value="m">{{ m }}</option>
           </select>
         </div>
@@ -201,6 +218,16 @@ const back = () => backToMonthly();
     </template>
 
     <template v-else-if="activeTab === 'yearly'">
+    <div class="table-wrap">
+      <div class="month-nav">
+        <button type="button" class="month-nav-button" :disabled="!canGoPrevYear" @click="goPrevYear">‹ 前年</button>
+        <h3 class="section-title month-nav-title">{{ selectedYear }}年の収支</h3>
+        <button type="button" class="month-nav-button" :disabled="!canGoNextYear" @click="goNextYear">次年 ›</button>
+      </div>
+      <p v-if="isCurrentYear" class="meta">今年は途中経過です（{{ yearStatement.months.length }}か月分）。差は年末まで変わります。</p>
+      <p class="meta">「いつも」は当年を除く直近5年の平均です。途中経過の年は、同じ月までの合計で比べています。</p>
+      <PlStatement :totals="yearStatement.totals" :averages="yearStatement.averages" :details="yearDetails" v-model:expanded-key="plOpenSection" @select="jumpToCategoryDetailFromYear" />
+    </div>
     <section v-if="incomeRows.length || incomeLoading" class="table-wrap">
       <h2 class="section-title">収入の推移（源泉徴収票）</h2>
       <p v-if="incomeLoading && !incomeRows.length" class="meta">読み込み中…</p>

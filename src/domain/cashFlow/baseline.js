@@ -83,3 +83,135 @@ export function buildMonthCategoryDetails(aggregates, month, now = new Date()) {
   }
   return details;
 }
+
+// 年次タブの土台。月別集計を年単位にまとめ直し、月次と同じ P/L の形で出す。
+// 「いつも」は、対象年と同じ月（MM）がそろっている年（対象年を除く）の
+// 直近5年の平均。年の途中経過（例：今年の1〜11月）でも、同じ月までの
+// 合計同士で比べるため、少なく見えすぎない。
+
+const YEAR_BASELINE_COUNT = 5;
+
+const sortedRows = (aggregates) =>
+  asRows(aggregates)
+    .filter((row) => row && typeof row.month === "string")
+    .slice()
+    .sort((a, b) => a.month.localeCompare(b.month));
+
+// 集計に現れる年の一覧（昇順）。
+export function listCashFlowYears(aggregates) {
+  return [...new Set(sortedRows(aggregates).map((row) => row.month.slice(0, 4)))];
+}
+
+// 対象年の行と、その月（MM）の並び。
+const yearContext = (aggregates, year) => {
+  const rows = sortedRows(aggregates);
+  const targetRows = rows.filter((row) => row.month.startsWith(`${year}-`));
+  const monthParts = targetRows.map((row) => row.month.slice(5));
+  return { rows, targetRows, monthParts };
+};
+
+// 「いつも」の対象年（対象年と同じ月がそろっている年、直近5年）。
+// 対象年にデータが無い（月が空）ときは比較対象も無し。
+const baselineYearsFor = (rows, year, monthParts) =>
+  monthParts.length === 0
+    ? []
+    : listCashFlowYears(rows)
+        .filter((candidate) => candidate !== year)
+        .filter((candidate) =>
+          monthParts.every((part) => rows.some((row) => row.month === `${candidate}-${part}`)),
+        )
+        .slice(-YEAR_BASELINE_COUNT);
+
+// 対象年と比較対象年の、同じ月（MM）範囲での合計。
+const sumOverMonthParts = (rows, targetYear, monthParts, key) =>
+  monthParts.reduce((acc, part) => {
+    const row = rows.find((entry) => entry.month === `${targetYear}-${part}`);
+    return acc + (row?.[key] || 0);
+  }, 0);
+
+/**
+ * 選んだ年の収支（合計と「いつも」）を作る。
+ * @param {Array} aggregates 月別集計
+ * @param {string} year 対象年（"YYYY"）
+ * @returns {{
+ *   months: string[],
+ *   totals: {income: number, expense: number, net: number, fixed: number, variable: number, special: number},
+ *   averages: {income: number, expense: number, net: number, fixed: number, variable: number, special: number},
+ *   baselineYears: string[],
+ * }}
+ */
+export function buildYearStatement(aggregates, year) {
+  const { rows, targetRows, monthParts } = yearContext(aggregates, year);
+  const baselineYears = baselineYearsFor(rows, year, monthParts);
+  const count = baselineYears.length;
+  const sumTarget = (key) => targetRows.reduce((acc, row) => acc + (row[key] || 0), 0);
+  const averageOf = (key) => {
+    if (!count) {
+      return 0;
+    }
+    const total = baselineYears.reduce(
+      (acc, candidate) => acc + sumOverMonthParts(rows, candidate, monthParts, key),
+      0,
+    );
+    return Math.round(total / count);
+  };
+  const totals = {
+    income: sumTarget("income"),
+    fixed: sumTarget("fixed"),
+    variable: sumTarget("variable"),
+    special: sumTarget("special"),
+  };
+  totals.expense = totals.fixed + totals.variable + totals.special;
+  totals.net = totals.income - totals.expense;
+  const averages = {
+    income: averageOf("income"),
+    fixed: averageOf("fixed"),
+    variable: averageOf("variable"),
+    special: averageOf("special"),
+  };
+  averages.expense = averages.fixed + averages.variable + averages.special;
+  averages.net = averages.income - averages.expense;
+  return { months: targetRows.map((row) => row.month), totals, averages, baselineYears };
+}
+
+/**
+ * 選んだ年のカテゴリ別内訳を作る（年次 P/L のアコーディオン用）。
+ * 形は月の内訳と同じで、monthYen には年の合計が入る。「いつも」は
+ * 比較対象年（同じ月がそろっている直近5年）の同じカテゴリの平均。
+ * @param {Array} aggregates 月別集計
+ * @param {string} year 対象年（"YYYY"）
+ */
+export function buildYearCategoryDetails(aggregates, year) {
+  const { rows, targetRows, monthParts } = yearContext(aggregates, year);
+  const baselineYears = baselineYearsFor(rows, year, monthParts);
+  const count = baselineYears.length;
+  const sumCategory = (sourceRows, bucket, label) =>
+    sourceRows.reduce((acc, row) => acc + (row.categories?.[bucket]?.[label] ?? 0), 0);
+  const sumCategoryOverMonthParts = (targetYear, bucket, label) =>
+    sumCategory(
+      monthParts
+        .map((part) => rows.find((entry) => entry.month === `${targetYear}-${part}`))
+        .filter(Boolean),
+      bucket,
+      label,
+    );
+  const details = {};
+  for (const bucket of DETAIL_BUCKETS) {
+    const labels = new Set();
+    targetRows.forEach((row) => {
+      Object.keys(row.categories?.[bucket] ?? {}).forEach((label) => labels.add(label));
+    });
+    details[bucket] = [...labels]
+      .map((label) => {
+        const monthYen = sumCategory(targetRows, bucket, label);
+        const baselineTotal = baselineYears.reduce(
+          (acc, candidate) => acc + sumCategoryOverMonthParts(candidate, bucket, label),
+          0,
+        );
+        const averageYen = count ? Math.round(baselineTotal / count) : 0;
+        return { label, monthYen, averageYen, diffYen: monthYen - averageYen };
+      })
+      .sort((a, b) => b.monthYen - a.monthYen);
+  }
+  return details;
+}

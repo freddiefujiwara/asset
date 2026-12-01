@@ -239,7 +239,7 @@ describe("useCashFlowViewModel", () => {
     await nextTick();
     vm.activeTab.value = "yearly";
     await nextTick();
-    expect(replace).toHaveBeenCalledWith({ path: "/cash-flow/yearly", hash: "#share=abc" });
+    expect(replace).toHaveBeenCalledWith({ path: "/cash-flow/yearly/2025", hash: "#share=abc" });
     replace.mockClear();
     routeRef.fullPath = "/cash-flow/yearly";
     await nextTick();
@@ -481,5 +481,117 @@ describe("plOpenSection URL state", () => {
     vm.plOpenSection.value = "variable";
     vm.openDetailTab();
     expect(vm.plOpenSection.value).toBe("");
+  });
+});
+
+describe("useCashFlowViewModel yearly tab", () => {
+  const yearAgg = (month, fixedLabel = "住宅/ローン返済") => ({
+    month,
+    income: 120000,
+    fixed: 50000,
+    variable: 30000,
+    special: 0,
+    categories: {
+      income: { "収入/給与": 120000 },
+      fixed: { [fixedLabel]: 50000 },
+      variable: {},
+      special: {},
+    },
+  });
+
+  const setYearData = () => {
+    dataRef.value = {
+      cashFlow: [
+        { date: "2023-01-15", name: "返済", category: "住宅/ローン返済", amount: -50000, isTransfer: false },
+        { date: "2024-01-15", name: "返済", category: "住宅/ローン返済", amount: -50000, isTransfer: false },
+        { date: "2025-01-15", name: "返済", category: "住宅/ローン返済", amount: -50000, isTransfer: false },
+      ],
+      cashFlowMonthly: [yearAgg("2023-01"), yearAgg("2024-01"), yearAgg("2025-01")],
+    };
+  };
+
+  it("restores the yearly state from the URL and normalizes the entrance", async () => {
+    setYearData();
+    routeRef.fullPath = "/cash-flow/yearly/2024";
+    const vm = createVm();
+    expect(vm.activeTab.value).toBe("yearly");
+    expect(vm.selectedYear.value).toBe("2024");
+    expect(vm.yearStatement.value.totals.income).toBe(120000);
+    // 2024 と同じ月（01）がそろっている年は 2023 と 2025
+    expect(vm.yearStatement.value.baselineYears).toEqual(["2023", "2025"]);
+    expect(vm.isCurrentYear.value).toBe(false);
+
+    routeRef.fullPath = "/cash-flow/yearly";
+    const entrance = createVm();
+    expect(entrance.activeTab.value).toBe("yearly");
+    expect(entrance.selectedYear.value).toBe("2025");
+    await nextTick();
+    expect(replace).toHaveBeenCalledWith(
+      expect.objectContaining({ path: "/cash-flow/yearly/2025" }),
+    );
+  });
+
+  it("navigates years within the available range", () => {
+    setYearData();
+    routeRef.fullPath = "/cash-flow/yearly/2024";
+    const vm = createVm();
+    expect(vm.availableYears.value).toEqual(["2025", "2024", "2023"]);
+    expect(vm.canGoPrevYear.value).toBe(true);
+    expect(vm.canGoNextYear.value).toBe(true);
+    vm.goPrevYear();
+    expect(vm.selectedYear.value).toBe("2023");
+    expect(vm.canGoPrevYear.value).toBe(false);
+    vm.goNextYear();
+    vm.goNextYear();
+    expect(vm.selectedYear.value).toBe("2025");
+    expect(vm.canGoNextYear.value).toBe(false);
+  });
+
+  it("corrects an unknown year to the latest year", async () => {
+    setYearData();
+    routeRef.fullPath = "/cash-flow/yearly/2024";
+    const vm = createVm();
+    vm.selectedYear.value = "1999";
+    await nextTick();
+    expect(vm.selectedYear.value).toBe("2025");
+  });
+
+  it("openYearlyTab resets to the latest year with the section closed", () => {
+    setYearData();
+    routeRef.fullPath = "/cash-flow/yearly/2023/open/fixed";
+    const vm = createVm();
+    expect(vm.plOpenSection.value).toBe("fixed");
+    vm.openYearlyTab();
+    expect(vm.selectedYear.value).toBe("2025");
+    expect(vm.plOpenSection.value).toBe("");
+    expect(vm.activeTab.value).toBe("yearly");
+  });
+
+  it("jumps from a yearly category to the year-filtered detail and back", async () => {
+    setYearData();
+    routeRef.fullPath = "/cash-flow/yearly/2025/open/fixed";
+    const vm = createVm();
+    expect(vm.plOpenSection.value).toBe("fixed");
+    expect(vm.yearDetails.value.fixed[0].label).toBe("住宅/ローン返済");
+
+    vm.jumpToCategoryDetailFromYear({ section: "fixed", label: "住宅/ローン返済" });
+    const detailPath = push.mock.calls.at(-1)[0].path;
+    expect(detailPath).toBe(
+      "/cash-flow/detail/2025/l:%E4%BD%8F%E5%AE%85+s:%E3%83%AD%E3%83%BC%E3%83%B3%E8%BF%94%E6%B8%88/date-desc/open/fixed",
+    );
+
+    routeRef.fullPath = detailPath;
+    const detail = createVm();
+    expect(detail.activeTab.value).toBe("detail");
+    expect(detail.monthFilter.value).toBe("2025");
+    expect(detail.isYearFilter.value).toBe(true);
+    // 年単位の絞り込みは直近12か月の切り捨てを受けない
+    expect(detail.filteredCashFlow.value.map((row) => row.date)).toEqual(["2025-01-15"]);
+
+    push.mockClear();
+    detail.backToYearly();
+    expect(push).toHaveBeenCalledWith(
+      expect.objectContaining({ path: "/cash-flow/yearly/2025/open/fixed" }),
+    );
   });
 });

@@ -150,6 +150,12 @@ describe("cashFlow domain", () => {
       expect(filterCashFlow(mockCashFlow, { month: "2026-02" })).toHaveLength(3);
     });
 
+    it("filters by year when month is a year key", () => {
+      // 年次からの絞り込み: month に "YYYY" を渡すとその年の明細だけ残る
+      expect(filterCashFlow(mockCashFlow, { month: "2026" })).toHaveLength(5);
+      expect(filterCashFlow(mockCashFlow, { month: "2025" })).toHaveLength(0);
+    });
+
     it("filters by category (exact match)", () => {
       expect(filterCashFlow(mockCashFlow, { category: "Food/Grocery" })).toHaveLength(1);
       expect(filterCashFlow(mockCashFlow, { category: "Food" })).toHaveLength(0);

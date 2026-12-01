@@ -83,3 +83,35 @@ describe("CashFlow view: accordion open state round trip", () => {
     expect(wrapper.find(".pl-detail").exists()).toBe(true);
   });
 });
+
+describe("CashFlow yearly round trip", () => {
+  it("carries the open section from the yearly view to the year-filtered detail and back", async () => {
+    routeRef.fullPath = "/cash-flow/yearly/2025";
+    const wrapper = mount(CashFlow, { global: { plugins: [createPinia()] } });
+    await nextTick();
+
+    // 年次の P/L（2025年の収支）が表示される
+    expect(wrapper.text()).toContain("2025年の収支");
+
+    const rows = wrapper.findAll(".pl-row");
+    await rows[1].trigger("click");
+    await nextTick();
+    expect(wrapper.find(".pl-detail").exists()).toBe(true);
+    expect(routeRef.fullPath).toBe("/cash-flow/yearly/2025/open/fixed");
+
+    await wrapper.findAll(".pl-cat")[0].trigger("click");
+    await nextTick();
+    expect(routeRef.fullPath).toBe(
+      "/cash-flow/detail/2025/l:%E4%BD%8F%E5%AE%85+s:%E3%83%AD%E3%83%BC%E3%83%B3%E8%BF%94%E6%B8%88/date-desc/open/fixed",
+    );
+
+    // 明細（年単位の絞り込み）では「年次に戻る」になり、年次へ戻れる
+    const backButton = wrapper.find(".back-to-monthly");
+    expect(backButton.text()).toContain("年次に戻る");
+    expect(backButton.text()).toContain("2025年の年次");
+    await backButton.trigger("click");
+    await nextTick();
+    expect(routeRef.fullPath).toBe("/cash-flow/yearly/2025/open/fixed");
+    expect(wrapper.find(".pl-detail").exists()).toBe(true);
+  });
+});

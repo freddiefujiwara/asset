@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { buildBaselineProfile, buildMonthCategoryDetails } from "./baseline";
+import {
+  buildBaselineProfile,
+  buildMonthCategoryDetails,
+  buildYearCategoryDetails,
+  buildYearStatement,
+  listCashFlowYears,
+} from "./baseline";
 
 const NOW = new Date(2026, 11, 1); // 2026-12-01（当月は 2026-12）
 const WINDOW = [
@@ -108,5 +114,108 @@ describe("buildMonthCategoryDetails", () => {
       variable: [],
       special: [],
     });
+  });
+});
+
+describe("yearly statement", () => {
+  // 2023・2024 は12か月そろった年、2025 は1〜2月だけの途中経過の年。
+  // 月ごとの値は income=100, fixed=30, variable=10, special=0 で固定し、
+  // 2025-01 だけ income=300 にして「同じ月までの比較」を確かめる。
+  const yearRow = (month, totals = {}) => ({
+    month,
+    income: totals.income ?? 100,
+    fixed: totals.fixed ?? 30,
+    variable: totals.variable ?? 10,
+    special: totals.special ?? 0,
+    categories: {
+      income: { "収入/給与": totals.income ?? 100 },
+      fixed: { "住宅/ローン返済": totals.fixed ?? 30 },
+      variable: {},
+      special: {},
+    },
+  });
+  const monthsOf = (year, count) =>
+    Array.from({ length: count }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`);
+  const yearAggregates = [
+    ...monthsOf("2023", 12).map((m) => yearRow(m)),
+    ...monthsOf("2024", 12).map((m) => yearRow(m)),
+    yearRow("2025-01", { income: 300 }),
+    yearRow("2025-02"),
+  ];
+
+  it("listCashFlowYears は年の一覧を昇順で返す", () => {
+    expect(listCashFlowYears(yearAggregates)).toEqual(["2023", "2024", "2025"]);
+    expect(listCashFlowYears(null)).toEqual([]);
+    expect(listCashFlowYears([null, { month: 2025 }, yearRow("2025-03")])).toEqual(["2025"]);
+  });
+
+  it("buildYearStatement は年の合計と、そろった年の平均を返す", () => {
+    const statement = buildYearStatement(yearAggregates, "2024");
+    expect(statement.months).toEqual(monthsOf("2024", 12));
+    expect(statement.totals).toEqual({
+      income: 1200, fixed: 360, variable: 120, special: 0, expense: 480, net: 720,
+    });
+    // 比較対象は 2023 のみ（2025 は12か月そろっていない）
+    expect(statement.baselineYears).toEqual(["2023"]);
+    expect(statement.averages).toEqual({
+      income: 1200, fixed: 360, variable: 120, special: 0, expense: 480, net: 720,
+    });
+  });
+
+  it("途中経過の年は、同じ月までの合計同士で比べる", () => {
+    const statement = buildYearStatement(yearAggregates, "2025");
+    expect(statement.months).toEqual(["2025-01", "2025-02"]);
+    expect(statement.totals.income).toBe(400);
+    expect(statement.baselineYears).toEqual(["2023", "2024"]);
+    // 1〜2月の平均: income (100+100 + 100+100) / 2年 = 200
+    expect(statement.averages.income).toBe(200);
+    expect(statement.averages.fixed).toBe(60);
+  });
+
+  it("データの無い年はゼロで返し、比較対象も無い", () => {
+    const statement = buildYearStatement(yearAggregates, "2030");
+    expect(statement.months).toEqual([]);
+    expect(statement.totals).toEqual({
+      income: 0, fixed: 0, variable: 0, special: 0, expense: 0, net: 0,
+    });
+    expect(statement.baselineYears).toEqual([]);
+    expect(statement.averages.income).toBe(0);
+  });
+
+  it("buildYearCategoryDetails は年のカテゴリ合計と比較年の平均を返す", () => {
+    const details = buildYearCategoryDetails(yearAggregates, "2025");
+    expect(details.fixed).toEqual([
+      { label: "住宅/ローン返済", monthYen: 60, averageYen: 60, diffYen: 0 },
+    ]);
+    expect(details.income).toEqual([
+      { label: "収入/給与", monthYen: 400, averageYen: 200, diffYen: 200 },
+    ]);
+    expect(details.variable).toEqual([]);
+    expect(buildYearCategoryDetails(null, "2025")).toEqual({
+      income: [], fixed: [], variable: [], special: [],
+    });
+  });
+});
+
+describe("yearly statement with ragged rows", () => {
+  it("カテゴリが欠けた行は0として数え、落ちない", () => {
+    const ragged = [
+      // categories 自体が無い行
+      { month: "2024-01", income: 100, fixed: 30, variable: 10, special: 0 },
+      // categories はあるが対象区分が無い行
+      { month: "2024-02", income: 100, fixed: 30, variable: 10, special: 0, categories: { income: {} } },
+      {
+        month: "2025-01", income: 100, fixed: 30, variable: 10, special: 0,
+        categories: { income: {}, fixed: { "住宅/ローン返済": 30 }, variable: {}, special: {} },
+      },
+      { month: "2025-02", income: 100, fixed: 30, variable: 10, special: 0 },
+    ];
+    const details = buildYearCategoryDetails(ragged, "2025");
+    expect(details.fixed).toEqual([
+      { label: "住宅/ローン返済", monthYen: 30, averageYen: 0, diffYen: 30 },
+    ]);
+    const statement = buildYearStatement(ragged, "2025");
+    expect(statement.totals.fixed).toBe(60);
+    expect(statement.baselineYears).toEqual(["2024"]);
   });
 });
