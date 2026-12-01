@@ -1,4 +1,4 @@
-import { ref } from "vue";
+import { effectScope, nextTick, reactive, ref } from "vue";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
 const dataRef = ref(null);
@@ -8,10 +8,37 @@ vi.mock("@/composables/usePortfolioData", () => ({
   usePortfolioData: () => ({ data: dataRef, loading: ref(false), error: ref(null), rawResponse: rawResponseRef }),
 }));
 
+const routeRef = reactive({ fullPath: "/cash-flow", path: "/cash-flow", hash: "" });
+const replace = vi.fn();
+const push = vi.fn();
+const back = vi.fn();
+
+vi.mock("vue-router", () => ({
+  useRoute: () => routeRef,
+  useRouter: () => ({ replace, push, back }),
+}));
+
 import { useCashFlowViewModel } from "@/features/cashFlow/useCashFlowViewModel";
+
+// VM は URL 同期の watch を持つため、テストごとに effect scope で
+// 生成し、次のテストに watch が残らないようにする。
+const scopes = [];
+const createVm = () => {
+  const scope = effectScope();
+  scopes.push(scope);
+  return scope.run(() => useCashFlowViewModel());
+};
 
 describe("useCashFlowViewModel", () => {
   beforeEach(() => {
+    while (scopes.length) {
+      scopes.pop().stop();
+    }
+    routeRef.fullPath = "/cash-flow";
+    routeRef.hash = "";
+    replace.mockClear();
+    push.mockClear();
+    back.mockClear();
     dataRef.value = {
       cashFlow: [
         { date: "2025-01-01", amount: -1000, isTransfer: false, category: "食費", kind: "variable", type: "variable", largeCategory: "生活", smallCategory: "食費", name: "a" },
@@ -22,7 +49,7 @@ describe("useCashFlowViewModel", () => {
   });
 
   it("provides filtered table and kpis", () => {
-    const vm = useCashFlowViewModel();
+    const vm = createVm();
     expect(vm.filteredCashFlow.value.length).toBeGreaterThan(0);
     expect(vm.kpis.value).toHaveProperty("income");
   });
@@ -35,7 +62,7 @@ describe("useCashFlowViewModel", () => {
       cashFlow.push({ date: `${year}-${m}-15`, amount: 1000, isTransfer: false, category: "給与", name: "x" });
     }
     dataRef.value = { cashFlow };
-    const vm = useCashFlowViewModel();
+    const vm = createVm();
     expect(vm.uniqueMonths.value).toHaveLength(12);
     expect(vm.uniqueMonths.value).not.toContain("2024-01");
     expect(vm.uniqueMonths.value).not.toContain("2024-03");
@@ -53,14 +80,14 @@ describe("useCashFlowViewModel", () => {
       cashFlow.push({ date: `${year}-${m}-15`, amount: 1000, isTransfer: false, category: "給与", name: "x" });
     }
     dataRef.value = { cashFlow };
-    const vm = useCashFlowViewModel();
+    const vm = createVm();
     expect(vm.monthlyData.value).toHaveLength(12);
     expect(vm.monthlyData.value[0].month).toBe("2024-04");
     expect(vm.monthlyData.value[11].month).toBe("2025-03");
   });
 
   it("handles category jump to detail and mfcf export", () => {
-    const vm = useCashFlowViewModel();
+    const vm = createVm();
     expect(vm.selectedMonth.value).toBe("2025-01");
     vm.openDetail({ month: "2025-01", largeCategory: "生活" });
     expect(vm.activeTab.value).toBe("detail");
@@ -70,7 +97,7 @@ describe("useCashFlowViewModel", () => {
   });
 
   it("opens detail from a baseline face or a month difference", () => {
-    const vm = useCashFlowViewModel();
+    const vm = createVm();
     vm.openDetail({ largeCategory: "住宅", smallCategory: "ローン返済" });
     expect(vm.activeTab.value).toBe("detail");
     expect(vm.monthFilter.value).toBe("");
@@ -83,27 +110,132 @@ describe("useCashFlowViewModel", () => {
     expect(vm.largeCategoryFilter.value).toBe("");
   });
 
-  it("jumpToDetail remembers the monthly context and backToMonthly restores it", () => {
-    const vm = useCashFlowViewModel();
-    vm.selectedMonth.value = "2025-01";
-    vm.jumpToDetail({ month: "2025-01", largeCategory: "食費" }, 432);
+  it("jumpToDetail pushes the detail URL and backToMonthly goes back in history", async () => {
+    const vm = createVm();
+    vm.jumpToDetail({ month: "2025-01", largeCategory: "食費" });
     expect(vm.activeTab.value).toBe("detail");
-    expect(vm.detailReturn.value).toEqual({ month: "2025-01", scrollY: 432 });
-    vm.selectedMonth.value = "2025-02";
-    const scrollY = vm.backToMonthly();
-    expect(vm.activeTab.value).toBe("monthly");
-    expect(vm.selectedMonth.value).toBe("2025-01");
-    expect(scrollY).toBe(432);
+    expect(vm.monthFilter.value).toBe("2025-01");
+    expect(vm.largeCategoryFilter.value).toBe("食費");
+    await nextTick();
+    expect(push).toHaveBeenCalledWith(
+      expect.objectContaining({ path: `/cash-flow/detail/202501/l:${encodeURIComponent("食費")}/date-desc` }),
+    );
+    expect(replace).not.toHaveBeenCalledWith(expect.objectContaining({ path: expect.stringContaining("/detail/") }));
+    vm.backToMonthly();
+    expect(back).toHaveBeenCalledTimes(1);
   });
 
-  it("backToMonthly without a jump returns null scroll", () => {
-    const vm = useCashFlowViewModel();
-    expect(vm.backToMonthly()).toBeNull();
+  it("backToMonthly without a jump pushes the monthly URL of the detail month", () => {
+    routeRef.fullPath = "/cash-flow/detail/202501/all/date-desc";
+    const vm = createVm();
+    expect(vm.activeTab.value).toBe("detail");
+    vm.backToMonthly();
+    expect(back).not.toHaveBeenCalled();
+    expect(push).toHaveBeenCalledWith(expect.objectContaining({ path: "/cash-flow/202501" }));
+  });
+
+  it("restores the monthly state from the URL", () => {
+    routeRef.fullPath = "/cash-flow/202501";
+    const vm = createVm();
     expect(vm.activeTab.value).toBe("monthly");
+    expect(vm.selectedMonth.value).toBe("2025-01");
+  });
+
+  it("restores the yearly tab from the URL", () => {
+    routeRef.fullPath = "/cash-flow/yearly";
+    const vm = createVm();
+    expect(vm.activeTab.value).toBe("yearly");
+  });
+
+  it("restores detail filters and sort from the URL", () => {
+    routeRef.fullPath = `/cash-flow/detail/202501/t:fixed+l:${encodeURIComponent("生活")}+s:${encodeURIComponent("食費")}+q:${encodeURIComponent("カレー")}+x/amount-asc`;
+    const vm = createVm();
+    expect(vm.activeTab.value).toBe("detail");
+    expect(vm.monthFilter.value).toBe("2025-01");
+    expect(vm.typeFilter.value).toBe("fixed");
+    expect(vm.largeCategoryFilter.value).toBe("生活");
+    expect(vm.smallCategoryFilter.value).toBe("食費");
+    expect(vm.searchFilter.value).toBe("カレー");
+    expect(vm.includeTransfers.value).toBe(false);
+    expect(vm.sortKey.value).toBe("amount");
+    expect(vm.sortOrder.value).toBe("asc");
+  });
+
+  it("falls back to defaults for unknown filter tokens and sort in the URL", () => {
+    routeRef.fullPath = "/cash-flow/detail/all/z:1+t:bogus+broken+q:%E3%81/unknown-side";
+    const vm = createVm();
+    expect(vm.activeTab.value).toBe("detail");
+    expect(vm.monthFilter.value).toBe("");
+    expect(vm.typeFilter.value).toBe("");
+    expect(vm.searchFilter.value).toBe("%E3%81");
+    expect(vm.sortKey.value).toBe("date");
+    expect(vm.sortOrder.value).toBe("desc");
+  });
+
+  it("ignores URLs outside the cash-flow paths", () => {
+    routeRef.fullPath = "/balance-sheet";
+    const vm = createVm();
+    expect(vm.activeTab.value).toBe("monthly");
+    expect(vm.selectedMonth.value).toBe("2025-01");
+  });
+
+  it("writes state changes back to the URL, keeping the share hash", async () => {
+    routeRef.hash = "#share=abc";
+    const vm = createVm();
+    await nextTick();
+    // 入口 /cash-flow は、月が決まったらその月の URL へ寄せる。
+    expect(replace).toHaveBeenCalledWith({ path: "/cash-flow/202501", hash: "#share=abc" });
+    replace.mockClear();
+    routeRef.fullPath = "/cash-flow/202501";
+    await nextTick();
+    vm.activeTab.value = "yearly";
+    await nextTick();
+    expect(replace).toHaveBeenCalledWith({ path: "/cash-flow/yearly", hash: "#share=abc" });
+    replace.mockClear();
+    routeRef.fullPath = "/cash-flow/yearly";
+    await nextTick();
+    vm.openDetail({ month: "2025-01", largeCategory: "生活" });
+    await nextTick();
+    expect(replace).toHaveBeenCalledWith({
+      path: `/cash-flow/detail/202501/l:${encodeURIComponent("生活")}/date-desc`,
+      hash: "#share=abc",
+    });
+  });
+
+  it("does not navigate when the state already matches the URL", async () => {
+    routeRef.fullPath = "/cash-flow/202501";
+    createVm();
+    await nextTick();
+    expect(replace).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the latest month when the URL month has no aggregate", async () => {
+    routeRef.fullPath = "/cash-flow/199901";
+    dataRef.value = { cashFlow: [] };
+    const vm = createVm();
+    expect(vm.selectedMonth.value).toBe("1999-01");
+    dataRef.value = {
+      cashFlow: [
+        { date: "2025-01-01", amount: -1000, isTransfer: false, category: "食費", kind: "variable", type: "variable", largeCategory: "生活", smallCategory: "食費", name: "a" },
+      ],
+    };
+    await nextTick();
+    expect(vm.selectedMonth.value).toBe("2025-01");
+  });
+
+  it("restores state when the URL changes (browser back)", async () => {
+    const vm = createVm();
+    vm.jumpToDetail({ month: "2025-01", largeCategory: "食費" });
+    await nextTick();
+    routeRef.fullPath = "/cash-flow/202501";
+    await nextTick();
+    expect(vm.activeTab.value).toBe("monthly");
+    expect(vm.selectedMonth.value).toBe("2025-01");
   });
 
   it("builds the baseline profile, the month totals and the month faces", () => {
-    const vm = useCashFlowViewModel();
+    const vm = createVm();
     expect(vm.baselineProfile.value).toHaveProperty("averages");
     expect(vm.baselineProfile.value).toHaveProperty("fixedFaces");
     expect(vm.monthTotals.value).toEqual({
@@ -115,7 +247,7 @@ describe("useCashFlowViewModel", () => {
   });
 
   it("returns zero totals for a month without rows", () => {
-    const vm = useCashFlowViewModel();
+    const vm = createVm();
     vm.selectedMonth.value = "1999-01";
     expect(vm.monthTotals.value).toEqual({
       income: 0, expense: 0, net: 0, fixed: 0, variable: 0, special: 0,
@@ -123,7 +255,7 @@ describe("useCashFlowViewModel", () => {
   });
 
   it("flags the real current month as current", () => {
-    const vm = useCashFlowViewModel();
+    const vm = createVm();
     const now = new Date();
     vm.selectedMonth.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
     expect(vm.isCurrentMonth.value).toBe(true);
@@ -137,7 +269,7 @@ describe("useCashFlowViewModel", () => {
       cashFlow.push({ date: `${year}-${m}-15`, amount: 1000, isTransfer: false, category: "給与", name: "x" });
     }
     dataRef.value = { cashFlow };
-    const vm = useCashFlowViewModel();
+    const vm = createVm();
     expect(vm.selectedMonth.value).toBe("2025-03");
     expect(vm.canGoNextMonth.value).toBe(false);
     expect(vm.canGoPrevMonth.value).toBe(true);
@@ -174,7 +306,7 @@ describe("useCashFlowViewModel", () => {
       ],
     };
 
-    const vm = useCashFlowViewModel();
+    const vm = createVm();
     expect(vm.copyTargetMonths.value).toEqual([
       "2025-08",
       "2025-07",

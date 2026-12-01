@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick } from "vue";
+import { computed } from "vue";
 import { formatYen } from "@/domain/format";
 import CopyButton from "@/components/CopyButton.vue";
 import CashFlowTable from "@/components/CashFlowTable.vue";
@@ -53,22 +53,17 @@ const {
   goPrevMonth,
   goNextMonth,
   baselineProfile,
-  detailReturn,
   jumpToDetail,
   backToMonthly,
 } = useCashFlowViewModel();
 
-// 明細へ飛ぶときは帰り先（月次の月とスクロール位置）を残し、
-// 「月次に戻る」で見ていた場所へそのまま戻れるようにする。
-const jump = (params) => jumpToDetail(params, window.scrollY);
+// 明細へ飛ぶときは履歴を積む（ブラウザの戻る・「月次に戻る」で、
+// 見ていた月とスクロール位置に戻れる）。
+const jump = (params) => jumpToDetail(params);
 // 顔ぶれからは、月次で選んでいる月の明細へ飛ぶ（その月で絞り込まれた状態にする）。
 const jumpFace = (face) =>
   jump({ month: selectedMonth.value, largeCategory: face.large, smallCategory: face.small });
-const back = async () => {
-  const y = backToMonthly();
-  await nextTick();
-  if (y !== null) window.scrollTo({ top: y });
-};
+const back = () => backToMonthly();
 </script>
 
 <template>
@@ -141,8 +136,8 @@ const back = async () => {
     </template>
 
     <template v-else-if="activeTab === 'detail'">
-    <button v-if="detailReturn" type="button" class="back-to-monthly" @click="back">
-      ← 月次に戻る<template v-if="detailReturn.month">（{{ monthLabel(detailReturn.month) }}を見ていました）</template>
+    <button type="button" class="back-to-monthly" @click="back">
+      ← 月次に戻る<template v-if="monthFilter">（{{ monthLabel(monthFilter) }}の月次）</template>
     </button>
     <div class="filter-section table-wrap">
       <h3 class="section-title">フィルター</h3>

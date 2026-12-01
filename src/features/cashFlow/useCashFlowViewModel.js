@@ -1,4 +1,5 @@
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { usePortfolioData } from "@/composables/usePortfolioData";
 import {
   filterCashFlow,
@@ -17,11 +18,121 @@ import { shiftMonthKey } from "@/domain/home";
 const MAX_COPY_TARGET_MONTHS = 13;
 const DISPLAY_MONTHS_COUNT = 12;
 
+// キャッシュフローの状態（タブ・月・絞り込み・並び順）は URL が正本。
+// 月次: /cash-flow/YYYYMM、年次: /cash-flow/yearly、
+// 明細: /cash-flow/detail/YYYYMM/filter/sort（月が「すべて」は all）。
+// filter は + でつないだトークン列（t:種別、l:大カテゴリ、s:小カテゴリ、
+// q:検索語、x:振替を含めない）。何も無ければ all。
+// sort は <キー>-<向き>（例 date-desc）。値の中の記号は percent-encode する。
+const SORT_KEYS = ["date", "amount", "name", "category", "isTransfer"];
+const TYPE_FILTERS = ["fixed", "variable", "exclude"];
+
+const safeDecode = (value) => {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+};
+
+const monthKeyToParam = (month) => (month ? month.replace("-", "") : "all");
+const monthParamToKey = (param) =>
+  /^\d{6}$/.test(param ?? "") ? `${param.slice(0, 4)}-${param.slice(4)}` : "";
+
+function parseFilterSegment(segment) {
+  const filters = { type: "", large: "", small: "", search: "", includeTransfers: true };
+  if (!segment || segment === "all") {
+    return filters;
+  }
+  segment.split("+").forEach((token) => {
+    if (token === "x") {
+      filters.includeTransfers = false;
+      return;
+    }
+    const sep = token.indexOf(":");
+    if (sep < 1) {
+      return;
+    }
+    const key = token.slice(0, sep);
+    const value = safeDecode(token.slice(sep + 1));
+    if (key === "t") {
+      filters.type = TYPE_FILTERS.includes(value) ? value : "";
+    } else if (key === "l") {
+      filters.large = value;
+    } else if (key === "s") {
+      filters.small = value;
+    } else if (key === "q") {
+      filters.search = value;
+    }
+  });
+  return filters;
+}
+
+function buildFilterSegment({ type, large, small, search, includeTransfers }) {
+  const tokens = [];
+  if (type) tokens.push(`t:${encodeURIComponent(type)}`);
+  if (large) tokens.push(`l:${encodeURIComponent(large)}`);
+  if (small) tokens.push(`s:${encodeURIComponent(small)}`);
+  if (search) tokens.push(`q:${encodeURIComponent(search)}`);
+  if (!includeTransfers) tokens.push("x");
+  return tokens.length ? tokens.join("+") : "all";
+}
+
+function parseSortSegment(segment) {
+  const sep = (segment ?? "").lastIndexOf("-");
+  const key = sep > 0 ? segment.slice(0, sep) : "";
+  const order = sep > 0 ? segment.slice(sep + 1) : "";
+  return {
+    key: SORT_KEYS.includes(key) ? key : "date",
+    order: order === "asc" ? "asc" : "desc",
+  };
+}
+
+// route.fullPath の先頭（? や # の前）が、まだ encode されたままのパス。
+const encodedPathOf = (fullPath) => (fullPath ?? "").split(/[?#]/)[0];
+
+function parseCashFlowPath(fullPath) {
+  const segments = encodedPathOf(fullPath).split("/").filter((part) => part.length > 0);
+  if (segments[0] !== "cash-flow") {
+    return null;
+  }
+  if (segments.length === 1) {
+    return { tab: "monthly", month: "" };
+  }
+  if (segments.length === 2 && segments[1] === "yearly") {
+    return { tab: "yearly" };
+  }
+  if (segments.length === 2) {
+    return { tab: "monthly", month: monthParamToKey(segments[1]) };
+  }
+  if (segments.length === 5 && segments[1] === "detail") {
+    return {
+      tab: "detail",
+      month: monthParamToKey(segments[2]),
+      filters: parseFilterSegment(segments[3]),
+      sort: parseSortSegment(segments[4]),
+    };
+  }
+  return null;
+}
+
+function buildCashFlowPath({ tab, month, filters, sortKey, sortOrder }) {
+  if (tab === "yearly") {
+    return "/cash-flow/yearly";
+  }
+  if (tab === "detail") {
+    return `/cash-flow/detail/${monthKeyToParam(month)}/${buildFilterSegment(filters)}/${sortKey}-${sortOrder}`;
+  }
+  return month ? `/cash-flow/${monthKeyToParam(month)}` : "/cash-flow";
+}
+
 /**
  * Manage state and actions for the Cash Flow page.
  * This keeps the Vue view simple.
  */
 export function useCashFlowViewModel() {
+  const route = useRoute();
+  const router = useRouter();
   const { data, loading, error, rawResponse, store } = usePortfolioData();
 
   // 月次タブは月別集計だけで表示できるため、全明細（full）への昇格は
@@ -100,18 +211,28 @@ export function useCashFlowViewModel() {
     activeTab.value = "detail";
   };
 
-  // 明細へ飛ぶときの帰り先（月次タブで見ていた月とスクロール位置）。
-  // 「戻る」で月次の状態をそのまま復元するために保持する。
-  const detailReturn = ref(null);
-  const jumpToDetail = (params = {}, scrollY = 0) => {
-    detailReturn.value = { month: selectedMonth.value, scrollY };
+  // 月次から明細へは履歴を積んで飛ぶ（ブラウザの戻るで、見ていた月と
+  // スクロール位置に戻れる）。「月次に戻る」も同じ戻り方をする。
+  // 明細 URL へ直接来たときは、明細の月の月次 URL へ進む。
+  let pushOnNextNavigate = false;
+  let jumpedFromMonthly = false;
+  const jumpToDetail = (params = {}) => {
+    jumpedFromMonthly = true;
+    pushOnNextNavigate = true;
     openDetail(params);
+    // 状態が変わらず URL も変わらなかったら、積む予定だった push は取り消す。
+    nextTick(() => {
+      pushOnNextNavigate = false;
+    });
   };
   const backToMonthly = () => {
-    const target = detailReturn.value;
-    if (target?.month) selectedMonth.value = target.month;
-    activeTab.value = "monthly";
-    return target ? target.scrollY : null;
+    if (jumpedFromMonthly) {
+      jumpedFromMonthly = false;
+      router.back();
+      return;
+    }
+    const month = monthFilter.value || selectedMonth.value;
+    router.push({ path: month ? `/cash-flow/${monthKeyToParam(month)}` : "/cash-flow", hash: route.hash });
   };
 
   // 月次タブの土台は月別集計（GAS の cashFlowMonthly）。明細が
@@ -170,6 +291,16 @@ export function useCashFlowViewModel() {
     },
     { immediate: true },
   );
+  // URL で指定された月に集計が無い（古い・誤った URL）ときは最新の月へ寄せる。
+  // データがまだ無い間は判定しない（読み込み中の URL を壊さないため）。
+  watch(monthlyAggregates, (aggregates) => {
+    if (!aggregates.length || activeTab.value !== "monthly" || !selectedMonth.value) {
+      return;
+    }
+    if (!aggregates.some((row) => row.month === selectedMonth.value)) {
+      selectedMonth.value = aggregates[aggregates.length - 1].month;
+    }
+  });
   // 月次タブの前月・次月移動（uniqueMonths は新しい順）。
   const selectedMonthIndex = computed(() => uniqueMonths.value.indexOf(selectedMonth.value));
   const canGoNextMonth = computed(() => selectedMonthIndex.value > 0);
@@ -233,6 +364,84 @@ export function useCashFlowViewModel() {
     includeTransfers.value = true;
   };
 
+  // URL → 状態。開いたときと、ブラウザの戻る・進むや外部からの遷移で
+  // URL が変わったときに状態を合わせる。
+  const applyRouteState = () => {
+    const parsed = parseCashFlowPath(route.fullPath);
+    if (!parsed) {
+      return;
+    }
+    activeTab.value = parsed.tab;
+    if (parsed.tab === "monthly" && parsed.month) {
+      selectedMonth.value = parsed.month;
+    }
+    if (parsed.tab === "detail") {
+      monthFilter.value = parsed.month;
+      typeFilter.value = parsed.filters.type;
+      largeCategoryFilter.value = parsed.filters.large;
+      smallCategoryFilter.value = parsed.filters.small;
+      searchFilter.value = parsed.filters.search;
+      includeTransfers.value = parsed.filters.includeTransfers;
+      sortKey.value = parsed.sort.key;
+      sortOrder.value = parsed.sort.order;
+    }
+  };
+
+  // 状態 → URL。状態から組み立てた URL が今の URL と同じなら何もしない
+  // （URL から状態を復元した直後は一致するので、ループにならない）。
+  // 共有トークンの #share ハッシュは遷移でも落とさない。
+  const navigateToCurrentState = () => {
+    const target = buildCashFlowPath({
+      tab: activeTab.value,
+      month: activeTab.value === "detail" ? monthFilter.value : selectedMonth.value,
+      filters: {
+        type: typeFilter.value,
+        large: largeCategoryFilter.value,
+        small: smallCategoryFilter.value,
+        search: searchFilter.value,
+        includeTransfers: includeTransfers.value,
+      },
+      sortKey: sortKey.value,
+      sortOrder: sortOrder.value,
+    });
+    if (target === encodedPathOf(route.fullPath)) {
+      pushOnNextNavigate = false;
+      return;
+    }
+    const location = { path: target, hash: route.hash };
+    if (pushOnNextNavigate) {
+      pushOnNextNavigate = false;
+      router.push(location);
+    } else {
+      router.replace(location);
+    }
+  };
+  watch(
+    [
+      activeTab,
+      selectedMonth,
+      monthFilter,
+      typeFilter,
+      largeCategoryFilter,
+      smallCategoryFilter,
+      searchFilter,
+      includeTransfers,
+      sortKey,
+      sortOrder,
+    ],
+    navigateToCurrentState,
+  );
+  watch(() => route.fullPath, () => {
+    applyRouteState();
+    if (activeTab.value !== "detail") {
+      jumpedFromMonthly = false;
+    }
+  });
+  applyRouteState();
+  // データが既に手元にあり月が決まっている場合（入口 /cash-flow など）は、
+  // ここで URL へ寄せておく。以後の変化は上の watch が追う。
+  navigateToCurrentState();
+
   return {
     loading,
     error,
@@ -269,7 +478,6 @@ export function useCashFlowViewModel() {
     goNextMonth,
     baselineProfile,
     openDetail,
-    detailReturn,
     jumpToDetail,
     backToMonthly,
   };
