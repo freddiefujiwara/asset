@@ -3,9 +3,23 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 
 const dataRef = ref(null);
 const rawResponseRef = ref(null);
+const incomeRef = ref([]);
 
 vi.mock("@/composables/usePortfolioData", () => ({
-  usePortfolioData: () => ({ data: dataRef, loading: ref(false), error: ref(null), rawResponse: rawResponseRef }),
+  usePortfolioData: () => ({
+    data: dataRef,
+    loading: ref(false),
+    error: ref(null),
+    rawResponse: rawResponseRef,
+    store: {
+      get income() {
+        return incomeRef.value;
+      },
+      incomeLoading: false,
+      fetchIncome: () => {},
+      ensureFullData: () => {},
+    },
+  }),
 }));
 
 const routeRef = reactive({ fullPath: "/cash-flow", path: "/cash-flow", hash: "" });
@@ -39,6 +53,7 @@ describe("useCashFlowViewModel", () => {
     replace.mockClear();
     push.mockClear();
     back.mockClear();
+    incomeRef.value = [];
     dataRef.value = {
       cashFlow: [
         { date: "2025-01-01", amount: -1000, isTransfer: false, category: "食費", kind: "variable", type: "variable", largeCategory: "生活", smallCategory: "食費", name: "a" },
@@ -204,6 +219,57 @@ describe("useCashFlowViewModel", () => {
     expect(vm.monthlyTrend.value.at(-1).month).toBe("2025-03");
     vm.goToMonth("2030-01");
     expect(vm.selectedMonth.value).toBe("2025-03");
+  });
+
+  it("chart rows map monthly and yearly data into the shared TrendChart shape", () => {
+    dataRef.value = {
+      cashFlow: [],
+      cashFlowMonthly: [
+        { month: "2025-01", income: 100, fixed: 10, variable: 0, special: 0, categories: {} },
+        { month: "2025-02", income: 200, fixed: 20, variable: 0, special: 0, categories: {} },
+      ],
+    };
+    incomeRef.value = [
+      { year: 2024, payment: 1000, net: 800, withholdingTax: 100, socialInsurance: 100, cashOut: 300, netMinusCashOut: 500 },
+      { year: 2025, payment: 1100, net: 900, withholdingTax: 100, socialInsurance: 100, cashOut: null, netMinusCashOut: null },
+    ];
+    const vm = createVm();
+    vm.selectedMonth.value = "2025-02";
+    expect(vm.monthlyChartRows.value).toEqual([
+      { key: "2025-01", label: "2025/1", barPrimary: 100, barSecondary: 10, lines: { net: 90 } },
+      { key: "2025-02", label: "2025/2", barPrimary: 200, barSecondary: 20, lines: { net: 180 } },
+    ]);
+    expect(vm.yearChartRows.value).toEqual([
+      {
+        key: "2024",
+        label: "2024",
+        barPrimary: 1000,
+        barSecondary: 500,
+        lines: { net: 800, withholdingTax: 100, socialInsurance: 100, cashOut: 300 },
+      },
+      {
+        key: "2025",
+        label: "2025",
+        barPrimary: 1100,
+        barSecondary: null,
+        lines: { net: 900, withholdingTax: 100, socialInsurance: 100, cashOut: null },
+      },
+    ]);
+  });
+
+  it("goToYear moves only within the available years", () => {
+    dataRef.value = {
+      cashFlow: [],
+      cashFlowMonthly: [
+        { month: "2025-01", income: 0, fixed: 0, variable: 0, special: 0, categories: {} },
+      ],
+    };
+    const vm = createVm();
+    vm.selectedYear.value = "2025";
+    vm.goToYear("2024");
+    expect(vm.selectedYear.value).toBe("2025");
+    vm.goToYear("2025");
+    expect(vm.selectedYear.value).toBe("2025");
   });
 
   it("openDetailTab always starts from the plain detail view", async () => {

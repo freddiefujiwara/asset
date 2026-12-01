@@ -4,8 +4,7 @@ import { formatYen } from "@/domain/format";
 import CopyButton from "@/components/CopyButton.vue";
 import CashFlowTable from "@/components/CashFlowTable.vue";
 import PlStatement from "@/components/PlStatement.vue";
-import IncomeChart from "@/components/IncomeChart.vue";
-import MonthlyTrendChart from "@/components/MonthlyTrendChart.vue";
+import TrendChart from "@/components/TrendChart.vue";
 import { useCashFlowViewModel } from "@/features/cashFlow/useCashFlowViewModel";
 
 const monthLabel = (monthKey) => {
@@ -18,6 +17,16 @@ const TABS = [
   { id: "monthly", label: "月次" },
   { id: "detail", label: "明細" },
   { id: "yearly", label: "年次" },
+];
+
+// 推移グラフ（TrendChart）の折れ線系列。棒2本（青・水色）と線の色は
+// 年次・月次で共通で、系列の意味だけがタブごとに違う。
+const MONTH_LINE_SERIES = [{ key: "net", label: "純収支", color: "#8b5cf6" }];
+const YEAR_LINE_SERIES = [
+  { key: "net", label: "手取り", color: "#8b5cf6" },
+  { key: "withholdingTax", label: "源泉徴収税額", color: "#ef4444" },
+  { key: "socialInsurance", label: "社会保険料等の金額", color: "#10b981" },
+  { key: "cashOut", label: "支出（キャッシュアウト）", color: "#f59e0b" },
 ];
 
 const {
@@ -54,8 +63,10 @@ const {
   goNextMonth,
   baselineProfile,
   monthDetails,
-  monthlyTrend,
   goToMonth,
+  monthlyChartRows,
+  yearChartRows,
+  goToYear,
   selectedYear,
   yearStatement,
   yearDetails,
@@ -122,9 +133,11 @@ const back = () => (isYearFilter.value ? backToYearly() : backToMonthly());
       <p v-if="isCurrentMonth" class="meta">当月は途中経過です。差は月末まで変わります。</p>
       <p class="meta">「いつも」は直近12か月（当月を除く）の月平均です。</p>
       <PlStatement :totals="monthTotals" :averages="baselineProfile.averages" :details="monthDetails" v-model:expanded-key="plOpenSection" @select="jumpToCategoryDetail" />
-      <h3 class="section-title">直近12か月の推移</h3>
-      <MonthlyTrendChart :rows="monthlyTrend" :selected-month="selectedMonth" @select="goToMonth" />
     </div>
+    <section class="table-wrap">
+      <h2 class="section-title">直近12か月の推移</h2>
+      <TrendChart :rows="monthlyChartRows" :line-series="MONTH_LINE_SERIES" bar-primary-label="収入" bar-secondary-label="支出合計" :selected-key="selectedMonth" :step="500000" aria-label="直近12か月の収入・支出合計・純収支の推移グラフ" @select="goToMonth" />
+    </section>
     </template>
 
     <template v-else-if="activeTab === 'detail'">
@@ -236,7 +249,7 @@ const back = () => (isYearFilter.value ? backToYearly() : backToMonthly());
     <section v-if="incomeRows.length || incomeLoading" class="table-wrap">
       <h2 class="section-title">収入の推移（源泉徴収票）</h2>
       <p v-if="incomeLoading && !incomeRows.length" class="meta">読み込み中…</p>
-      <IncomeChart v-if="incomeRows.length" :rows="incomeRows" />
+      <TrendChart v-if="incomeRows.length" :rows="yearChartRows" :line-series="YEAR_LINE_SERIES" bar-primary-label="支払金額" bar-secondary-label="手取り−支出" :selected-key="selectedYear" :step="5000000" aria-label="年収（支払金額）と手取り・源泉徴収税額・社会保険料・支出・手取りから支出を引いた額の推移グラフ" @select="goToYear" />
       <table v-if="incomeRows.length">
         <thead>
           <tr>
