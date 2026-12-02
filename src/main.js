@@ -14,7 +14,10 @@ const router = createRouter({
   routes: [
     // 既定の着地先はホーム（アプリのルートそのもの）。/home というパスは作らない。
     { path: "/", component: Home },
+    // バランスシートはタブ（概要・明細・推移）を URL で分ける。入口は概要。
     { path: "/balance-sheet", component: BalanceSheet },
+    { path: "/balance-sheet/detail", component: BalanceSheet },
+    { path: "/balance-sheet/trend", component: BalanceSheet },
     { path: "/holdings", redirect: "/balance-sheet" },
     // キャッシュフローの状態（タブ・月・絞り込み・並び順）は URL が正本。
     // /cash-flow は入口で、表示する月が決まり次第 /cash-flow/YYYYMM へ寄せる。

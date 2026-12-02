@@ -1,4 +1,6 @@
 <script setup>
+import { computed } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import HoldingTable from "@/components/HoldingTable.vue";
 import CopyButton from "@/components/CopyButton.vue";
 import ExternalLinkIcon from "@/components/ExternalLinkIcon.vue";
@@ -54,6 +56,21 @@ const {
   sideProgress,
   goalChart,
 } = useFireProgressViewModel();
+
+// タブ（概要・明細・推移）は URL が正本。タブを押したら必ずそのタブの入口へ行く。
+const route = useRoute();
+const router = useRouter();
+const TABS = [
+  { id: "overview", label: "概要", path: "/balance-sheet" },
+  { id: "detail", label: "明細", path: "/balance-sheet/detail" },
+  { id: "trend", label: "推移", path: "/balance-sheet/trend" },
+];
+const activeTab = computed(
+  () => TABS.find((tab) => tab.path === route.path)?.id ?? "overview",
+);
+const selectTab = (tab) => {
+  if (tab.id !== activeTab.value) router.push(tab.path);
+};
 </script>
 
 <template>
@@ -61,7 +78,22 @@ const {
     <p v-if="loading">読み込み中…</p>
     <p v-if="error" class="error">{{ error }}</p>
 
+    <div class="owner-tabs" role="tablist" aria-label="バランスシートの切り替え">
+      <button
+        v-for="tab in TABS"
+        :key="tab.id"
+        type="button"
+        role="tab"
+        class="owner-tab"
+        :class="activeTab === tab.id ? 'is-active' : ''"
+        :aria-selected="activeTab === tab.id"
+        @click="selectTab(tab)"
+      >
+        {{ tab.label }}
+      </button>
+    </div>
 
+    <template v-if="activeTab === 'overview'">
     <section class="table-wrap">
       <div class="header-with-action">
         <h2 class="section-title">リスク資産管理（保有リスク資産・家族別統合）</h2>
@@ -185,7 +217,9 @@ const {
         <p v-else class="meta">読み替えルールに当たらない銘柄はありません。</p>
       </section>
     </div>
+    </template>
 
+    <template v-if="activeTab === 'detail'">
     <AssetTreemap
       v-if="totalRiskTiles.length"
       title="総保有銘柄（評価額）"
@@ -259,7 +293,9 @@ const {
       />
       <p class="back-top-wrap"><a href="#balance-sheet-top">↑ トップへ戻る</a></p>
     </section>
+    </template>
 
+    <template v-if="activeTab === 'trend'">
     <section v-if="progressData && sideProgress" class="table-wrap">
       <h2 class="section-title">推移グラフ</h2>
       <GoalProgressChart
@@ -279,6 +315,7 @@ const {
         完全FIRE・サイドFIREの必要資産ラインは、現在の前提で計算した必要資産（固定）です。
       </p>
     </section>
+    </template>
 
     <ShareSessionCard v-if="portfolioStore.hasSession && !portfolioStore.shareMode" />
   </section>
