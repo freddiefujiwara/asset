@@ -1,9 +1,15 @@
 <script setup>
 import { formatYen } from "@/domain/format";
+import { useUiStore } from "@/stores/ui";
 
 defineProps({
   data: { type: Array, required: true },
 });
+
+const uiStore = useUiStore();
+// プライバシー表示では、ホバーで金額の内訳が見えないようタイトルを付けない。
+const incomeTitle = (row) =>
+  uiStore.privacyMode ? undefined : `定期収入: ${formatYen(row.income)} + 年金: ${formatYen(row.pension)}`;
 </script>
 
 <template>
@@ -26,7 +32,7 @@ defineProps({
         <tbody>
           <tr v-for="row in data" :key="row.age">
             <td class="age-cell" title="年度末時点の年齢">{{ row.age }}歳</td>
-            <td class="amount-value text-right" :title="`定期収入: ${formatYen(row.income)} + 年金: ${formatYen(row.pension)}` ">{{ formatYen(row.income + row.pension) }}</td>
+            <td class="amount-value text-right" :title="incomeTitle(row)">{{ formatYen(row.income + row.pension) }}</td>
             <td class="amount-value text-right" title="基本生活費（インフレ調整済） + 住宅ローン返済額 + FIRE後追加支出">{{ formatYen(row.expenses) }}</td>
             <td class="amount-value text-right is-positive" title="リスク資産 × 期待リターン（月次複利の12ヶ月分合計）">{{ formatYen(row.investmentGain) }}</td>
             <td class="amount-value text-right" :class="{ 'is-negative': row.withdrawal > 0 }" title="生活費の不足分、または取崩率ルールに基づく資産からの引出額（税金込）">

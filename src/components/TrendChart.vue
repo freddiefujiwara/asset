@@ -151,6 +151,7 @@ const yTicks = computed(() => {
           alignment-baseline="middle"
           font-size="10"
           fill="var(--muted)"
+          class="trend-y-axis-label"
         >
           {{ tick.label }}
         </text>

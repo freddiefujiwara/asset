@@ -20,6 +20,17 @@ const averages = {
 };
 
 describe("PlStatement", () => {
+  it("marks the usual and delta amounts for privacy masking", () => {
+    const wrapper = mount(PlStatement, { props: { totals, averages } });
+    const usual = wrapper.findAll(".pl-usual");
+    const diff = wrapper.findAll(".pl-diff");
+    expect(usual.length).toBeGreaterThan(0);
+    expect(diff.length).toBeGreaterThan(0);
+    for (const el of [...usual, ...diff]) {
+      expect(el.classes()).toContain("amount-value");
+    }
+  });
+
   it("renders the month totals with income-based percentages", () => {
     const wrapper = mount(PlStatement, { props: { totals, averages } });
     const text = wrapper.text();

@@ -1,6 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { mount } from "@vue/test-utils";
+import { createPinia, setActivePinia } from "pinia";
 import FireSimulationTable from "./FireSimulationTable.vue";
+import { useUiStore } from "@/stores/ui";
+
+const mountTable = (props) =>
+  mount(FireSimulationTable, { props, global: { plugins: [createPinia()] } });
 
 describe("FireSimulationTable.vue", () => {
   const sampleData = [
@@ -29,9 +34,7 @@ describe("FireSimulationTable.vue", () => {
   ];
 
   it("renders table rows based on data", () => {
-    const wrapper = mount(FireSimulationTable, {
-      props: { data: sampleData },
-    });
+    const wrapper = mountTable({ data: sampleData });
 
     const rows = wrapper.findAll("tbody tr");
     expect(rows).toHaveLength(2);
@@ -46,9 +49,7 @@ describe("FireSimulationTable.vue", () => {
   });
 
   it("applies is-negative class when withdrawal > 0", () => {
-    const wrapper = mount(FireSimulationTable, {
-      props: { data: sampleData },
-    });
+    const wrapper = mountTable({ data: sampleData });
     const rows = wrapper.findAll("tbody tr");
 
     // First row: withdrawal 0
@@ -56,5 +57,18 @@ describe("FireSimulationTable.vue", () => {
 
     // Second row: withdrawal 1000000
     expect(rows[1].findAll("td")[4].classes()).toContain("is-negative");
+  });
+
+  it("hides the income breakdown title in privacy mode", () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const uiStore = useUiStore();
+    const mountWithPinia = () =>
+      mount(FireSimulationTable, { props: { data: sampleData }, global: { plugins: [pinia] } });
+    const visible = mountWithPinia();
+    expect(visible.findAll("tbody tr")[0].findAll("td")[1].attributes("title")).toContain("定期収入");
+    uiStore.togglePrivacy();
+    const hidden = mountWithPinia();
+    expect(hidden.findAll("tbody tr")[0].findAll("td")[1].attributes("title")).toBeUndefined();
   });
 });

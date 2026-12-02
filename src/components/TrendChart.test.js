@@ -77,6 +77,15 @@ describe("TrendChart", () => {
   });
 });
 
+describe("TrendChart privacy", () => {
+  it("tags the y-axis labels so privacy mode can hide them", () => {
+    const wrapper = mountChart();
+    const labels = wrapper.findAll("text.trend-y-axis-label");
+    expect(labels.length).toBeGreaterThan(0);
+    expect(labels.map((label) => label.text())).toContain("100万円");
+  });
+});
+
 describe("TrendChart dashed series", () => {
   it("draws the dashed series as a dashed polyline with a dashed legend swatch", () => {
     const wrapper = mountChart({

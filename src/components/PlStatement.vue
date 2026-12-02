@@ -85,8 +85,8 @@ const deltaClass = (row) => {
         <span class="pl-pct">{{ formatPct(row.value) }}</span>
       </div>
       <p class="pl-delta">
-        <span class="pl-usual">いつも {{ formatYen(row.average) }}</span>
-        <span class="pl-diff" :class="deltaClass(row)">{{ formatSignedYen(row.value - row.average) }}</span>
+        <span class="pl-usual amount-value">いつも {{ formatYen(row.average) }}</span>
+        <span class="pl-diff amount-value" :class="deltaClass(row)">{{ formatSignedYen(row.value - row.average) }}</span>
       </p>
       <div v-if="isExpandable(row) && expandedKey === row.key" class="pl-detail">
         <div v-for="cat in details[row.key]" :key="cat.label" class="pl-cat" @click="emit('select', { section: row.key, label: cat.label })">
@@ -100,8 +100,8 @@ const deltaClass = (row) => {
             <span />
           </div>
           <p class="pl-delta pl-cat-delta">
-            <span class="pl-usual">いつも {{ formatYen(cat.averageYen) }}</span>
-            <span class="pl-diff" :class="deltaClass({ value: cat.monthYen, average: cat.averageYen, goodWhenUp: row.goodWhenUp })">{{ formatSignedYen(cat.diffYen) }}</span>
+            <span class="pl-usual amount-value">いつも {{ formatYen(cat.averageYen) }}</span>
+            <span class="pl-diff amount-value" :class="deltaClass({ value: cat.monthYen, average: cat.averageYen, goodWhenUp: row.goodWhenUp })">{{ formatSignedYen(cat.diffYen) }}</span>
           </p>
         </div>
         <p v-if="!details[row.key].length" class="pl-cat-empty">この月の内訳はありません。</p>
