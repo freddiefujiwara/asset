@@ -34,7 +34,16 @@ const router = createRouter({
     { path: "/:pathMatch(.*)*", redirect: "/" },
   ],
   // 画面遷移では先頭へ、ブラウザの戻るでは元のスクロール位置へ。
-  scrollBehavior: (to, from, savedPosition) => savedPosition ?? { top: 0 },
+  // ページ内アンカー（#section-... や #balance-sheet-top）は、その要素へ移動する。
+  // これを返さないと、先頭へ戻す処理がアンカー移動を打ち消してしまう。
+  // 一時アクセスリンクの #share=... は要素IDの形ではないので対象外（先頭のまま）。
+  scrollBehavior: (to, from, savedPosition) => {
+    if (savedPosition) return savedPosition;
+    if (/^#[A-Za-z][\w-]*$/.test(to.hash) && document.querySelector(to.hash)) {
+      return { el: to.hash };
+    }
+    return { top: 0 };
+  },
 });
 
 const app = createApp(App);
