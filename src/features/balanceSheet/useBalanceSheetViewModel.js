@@ -148,6 +148,9 @@ export function useBalanceSheetViewModel() {
   const balanceMonthlyChanges = computed(() =>
     buildBalanceMonthlyChanges(data.value?.snapshots ?? []),
   );
+  // Money Forward の資産推移（bs-history.csv がデータフォルダに置かれると
+  // GAS がそのまま返す。世帯全体の総資産の系列）。
+  const assetHistory = computed(() => data.value?.bsHistory ?? []);
   const dailyMoves = computed(() => summary.value.dailyMoves);
   const dailyMoveTotal = computed(() => summary.value.dailyMoveTotal);
   const dailyMoveClass = computed(() => signedClass(dailyMoveTotal.value));
@@ -230,6 +233,7 @@ export function useBalanceSheetViewModel() {
     assetSegments,
     largestHolding,
     balanceMonthlyChanges,
+    assetHistory,
     riskAssetsTotal,
     dailyMoves,
     dailyMoveTotal,

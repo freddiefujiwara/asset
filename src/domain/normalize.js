@@ -1,5 +1,6 @@
 import { toNumber, toPercent } from "./parse";
 import { buildMonthlyAggregates } from "./cashFlow/aggregates";
+import { buildAssetHistory } from "./assetHistory";
 
 /**
  * normalize層: APIレスポンス契約をアプリ内部ドメイン形に変換する責務のみを持つ。
@@ -228,6 +229,7 @@ export function normalizePortfolio(api) {
       byCategory:
         entry?.byCategory && typeof entry.byCategory === "object" ? entry.byCategory : {},
     })),
+    bsHistory: buildAssetHistory(asArray(safeApi["bs-history"])),
     snapshots: normalizeSnapshots(safeApi.snapshots),
     weights: normalizeRegionWeights(safeApi.weights),
   };
