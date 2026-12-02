@@ -71,6 +71,12 @@ const activeTab = computed(
 const selectTab = (tab) => {
   if (tab.id !== activeTab.value) router.push(tab.path);
 };
+
+// ページ内ジャンプはブラウザのアンカー移動に任せず、要素へ直接スクロールする。
+// アンカー任せだと、ルーターのスクロール処理に打ち消されて先頭へ戻ることがある。
+const scrollToId = (id) => {
+  document.getElementById(id)?.scrollIntoView({ block: "start" });
+};
 </script>
 
 <template>
@@ -231,7 +237,7 @@ const selectTab = (tab) => {
     </AssetTreemap>
 
     <nav class="section-jump" aria-label="保有資産の小カテゴリ">
-      <a v-for="config in configs" :key="`jump-${config.key}`" :href="`#section-${config.key}`">{{ config.title }}</a>
+      <a v-for="config in configs" :key="`jump-${config.key}`" :href="`#section-${config.key}`" @click.prevent="scrollToId(`section-${config.key}`)">{{ config.title }}</a>
     </nav>
 
     <section v-for="config in configs.filter(c => !c.isLiability)" :id="`section-${config.key}`" :key="config.key" class="section-block">
@@ -281,7 +287,7 @@ const selectTab = (tab) => {
           </a>
         </template>
       </HoldingTable>
-      <p class="back-top-wrap"><a href="#balance-sheet-top">↑ トップへ戻る</a></p>
+      <p class="back-top-wrap"><a href="#balance-sheet-top" @click.prevent="scrollToId('balance-sheet-top')">↑ トップへ戻る</a></p>
     </section>
 
     <section v-for="config in configs.filter(c => c.isLiability)" :id="`section-${config.key}`" :key="config.key" class="section-block">
@@ -291,7 +297,7 @@ const selectTab = (tab) => {
         :columns="config.columns"
         :is-liability="config.isLiability"
       />
-      <p class="back-top-wrap"><a href="#balance-sheet-top">↑ トップへ戻る</a></p>
+      <p class="back-top-wrap"><a href="#balance-sheet-top" @click.prevent="scrollToId('balance-sheet-top')">↑ トップへ戻る</a></p>
     </section>
     </template>
 
