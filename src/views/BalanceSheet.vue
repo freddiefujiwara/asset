@@ -122,7 +122,7 @@ const {
         </span>
         <span>
           前日比合計:
-          <strong :class="dailyMoveClass">
+          <strong :class="['amount-value', dailyMoveClass]">
             {{ dailyMoves.length ? formatSignedYen(dailyMoveTotal) : "-" }}<template v-if="dailyMoves.length && dailyMoveRatePct != null">（{{ formatSignedPercent(dailyMoveRatePct, 1) }}）</template>
           </strong>
         </span>

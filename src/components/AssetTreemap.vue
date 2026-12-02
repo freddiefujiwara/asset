@@ -163,7 +163,7 @@ onUnmounted(() => {
             </div>
             <div v-else-if="tooltip.data.dailyChange != null" class="tooltip-row">
               <span>前日比:</span>
-              <span :class="signedClass(tooltip.data.dailyChange)">
+              <span class="amount-value" :class="signedClass(tooltip.data.dailyChange)">
                 {{ formatSignedYen(tooltip.data.dailyChange) }} ({{ tooltip.data.changeRate > 0 ? '+' : '' }}{{ tooltip.data.changeRate.toFixed(2) }}%)
               </span>
             </div>
@@ -171,14 +171,14 @@ onUnmounted(() => {
           <template v-if="tooltip.data.profit != null">
             <div class="tooltip-row">
               <span>評価損益:</span>
-              <span :class="signedClass(tooltip.data.profit)">{{ formatSignedYen(tooltip.data.profit) }}</span>
+              <span class="amount-value" :class="signedClass(tooltip.data.profit)">{{ formatSignedYen(tooltip.data.profit) }}</span>
             </div>
           </template>
           <template v-if="tooltip.data.details && tooltip.data.details.length > 1">
             <hr class="tooltip-divider">
             <div class="tooltip-details">
               <div v-for="(detail, idx) in tooltip.data.details" :key="idx" class="detail-row">
-                <small>{{ detail.institution }}: {{ formatYen(detail.value) }}</small>
+                <small>{{ detail.institution }}: <span class="amount-value">{{ formatYen(detail.value) }}</span></small>
               </div>
             </div>
           </template>

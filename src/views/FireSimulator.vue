@@ -94,14 +94,14 @@ const {
           前提は下のシミュレータで変えて試せます。
         </p>
         <p v-else-if="primaryProgress?.kind === 'full'" class="meta">
-          サイドFIRE（週3勤務で手取り年収 {{ formatYen(progress.sideFireAnnualIncomeYen) }} の収入が続く場合）は、
+          サイドFIRE（週3勤務で手取り年収 <span class="amount-value">{{ formatYen(progress.sideFireAnnualIncomeYen) }}</span> の収入が続く場合）は、
           現在の前提ではすでに到達可能な水準のため、主指標を完全FIRE（収入ゼロ前提）に切り替えています。
           完全FIREは総資産を対象に計算しています。
           前提は下のシミュレータで変えて試せます。
         </p>
         <p v-else class="meta">
-          前提: 週3勤務で手取り年収 {{ formatYen(progress.sideFireAnnualIncomeYen) }} の収入が続く場合。
-          FIRE対象資産は総資産から大学資金 {{ formatYen(universityFundYen) }} を除いた額です。
+          前提: 週3勤務で手取り年収 <span class="amount-value">{{ formatYen(progress.sideFireAnnualIncomeYen) }}</span> の収入が続く場合。
+          FIRE対象資産は総資産から大学資金 <span class="amount-value">{{ formatYen(universityFundYen) }}</span> を除いた額です。
           前提は下のシミュレータで変えて試せます。
         </p>
 
@@ -183,7 +183,7 @@ const {
         </table>
 
         <p v-if="secondaryProgress" class="meta">
-          補助指標（{{ secondaryProgress.label }}<template v-if="secondaryProgress.kind === 'full'">・収入ゼロ前提</template><template v-else>・週3勤務で手取り年収 {{ formatYen(progress.sideFireAnnualIncomeYen) }} の収入が続く前提</template>）:
+          補助指標（{{ secondaryProgress.label }}<template v-if="secondaryProgress.kind === 'full'">・収入ゼロ前提</template><template v-else>・週3勤務で手取り年収 <span class="amount-value">{{ formatYen(progress.sideFireAnnualIncomeYen) }}</span> の収入が続く前提</template>）:
           <template v-if="secondaryProgress.achieved">
             達成済み（到達率 {{ secondaryProgress.progressRatePct != null ? `${secondaryProgress.progressRatePct.toFixed(1)}%` : "—" }}・現在の前提では到達可能な水準です）
           </template>
@@ -273,10 +273,10 @@ const {
           <tbody>
             <tr v-for="scenario in sideScenarios" :key="scenario.annualIncomeYen">
               <th>
-                {{ formatYen(scenario.annualIncomeYen) }}
+                <span class="amount-value">{{ formatYen(scenario.annualIncomeYen) }}</span>
                 <template v-if="scenario.isCurrentPremise">（現在の前提）</template>
               </th>
-              <td>約{{ formatYen(scenario.grossEstimateYen) }}</td>
+              <td>約<span class="amount-value">{{ formatYen(scenario.grossEstimateYen) }}</span></td>
               <td>
                 {{ scenario.progressRatePct != null ? `${scenario.progressRatePct.toFixed(1)}%` : "—" }}
               </td>
@@ -353,7 +353,7 @@ const {
                   <span class="cat-amount amount-value">{{ formatYen(item.amount) }}</span>
                 </div>
                 <div v-if="past12MonthSummary.monthlyLivingExpenses.averageSpecial > 0" class="special-info">
-                  <span class="meta">※ 特別な支出 (平均 {{ formatYen(past12MonthSummary.monthlyLivingExpenses.averageSpecial) }}) は除外済み</span>
+                  <span class="meta">※ 特別な支出 (平均 <span class="amount-value">{{ formatYen(past12MonthSummary.monthlyLivingExpenses.averageSpecial) }}</span>) は除外済み</span>
                 </div>
               </div>
             </details>
