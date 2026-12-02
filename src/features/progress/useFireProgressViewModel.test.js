@@ -117,31 +117,13 @@ describe("useFireProgressViewModel", () => {
     expect(vm.sideProgress.value.monthsToReach).toBeLessThan(vm.fullProgress.value.monthsToReach);
   });
 
-  it("builds the trend from snapshots and formats milestones", () => {
+  it("formats milestones", () => {
     const vm = useFireProgressViewModel();
-    expect(vm.trend.value.hasTrend).toBe(true);
-    expect(vm.trend.value.points).toHaveLength(2);
     expect(vm.milestones.value).toEqual([
       { id: "age-50", label: "50歳", monthKey: "2030-01", dateLabel: "2030年1月", ageLabel: "50歳" },
       { id: "daughter-independence", label: "娘の独立", monthKey: "2039-04", dateLabel: "2039年4月", ageLabel: "59歳" },
       { id: "mortgage-payoff", label: "住宅ローン完済", monthKey: "2044-06", dateLabel: "2044年6月", ageLabel: "64歳" },
     ]);
-  });
-
-  it("builds the projection trend with per-month reach estimates and delta labels", () => {
-    const vm = useFireProgressViewModel();
-    expect(vm.projectionTrend.value.hasTrend).toBe(true);
-    expect(vm.projectionTrend.value.points).toHaveLength(2);
-    expect(vm.hasAnyTrend.value).toBe(true);
-    expect(vm.trendRows.value).toHaveLength(2);
-    for (const row of vm.trendRows.value) {
-      expect(row.sideProjectedLabel).toMatch(/^\d{4}年\d{1,2}月$|到達可能な水準|見込みなし/);
-      expect(row.fullProjectedLabel).toMatch(/^\d{4}年\d{1,2}月$|到達可能な水準|見込みなし/);
-      expect(row.progressRate).toBeGreaterThan(0);
-    }
-    // 先月比ラベルは、差分が算出できた場合のみ文言になる
-    expect(vm.sideDeltaLabel.value === null || /先月/.test(vm.sideDeltaLabel.value)).toBe(true);
-    expect(vm.fullDeltaLabel.value === null || /先月/.test(vm.fullDeltaLabel.value)).toBe(true);
   });
 
   it("promotes full FIRE to primary when side FIRE is already reachable", () => {
@@ -216,7 +198,7 @@ describe("useFireProgressViewModel asset goals", () => {
     expect(vm.netGoal.value.monthsToReach).toBeGreaterThan(vm.totalGoal.value.monthsToReach);
   });
 
-  it("builds the combined goal chart data and goal trend labels", () => {
+  it("builds the combined goal chart data", () => {
     const vm = useFireProgressViewModel();
     expect(vm.goalChart.value.goalYen).toBe(100000000);
     expect(vm.goalChart.value.actualTotal).toHaveLength(2);
@@ -224,10 +206,6 @@ describe("useFireProgressViewModel asset goals", () => {
     expect(vm.goalChart.value.fullRequiredAssetsYen).toBe(
       vm.progress.value.full.requiredAssetsYen,
     );
-    const lastRow = vm.trendRows.value[vm.trendRows.value.length - 1];
-    expect(lastRow.totalGoalProjectedLabel).toMatch(/^\d{4}年\d{1,2}月$/);
-    expect(lastRow.netGoalProjectedLabel).toMatch(/^\d{4}年\d{1,2}月$/);
-    expect(vm.goalTrend.value.hasTrend).toBe(true);
   });
 
   it("marks goals as achieved for a rich portfolio", () => {

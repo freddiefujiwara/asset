@@ -85,7 +85,10 @@ const xTicks = computed(() => {
   const ticks = [];
   const startYear = Math.ceil(xMin.value / 12);
   const endYear = Math.floor(xMax.value / 12);
+  // 実績が2014年から入るため、年数が多いときはラベルを間引く。
+  const step = endYear - startYear > 20 ? 3 : endYear - startYear > 12 ? 2 : 1;
   for (let year = startYear; year <= endYear; year++) {
+    if ((year - startYear) % step !== 0) continue;
     const jan = `${year}-01`;
     ticks.push({ label: `${year}年`, x: x(jan) });
   }

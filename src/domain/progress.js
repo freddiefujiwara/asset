@@ -300,26 +300,6 @@ export function buildFireProgress({
   };
 }
 
-/**
- * スナップショットから到達率の月次推移を作る。
- * 必要資産は「現在の前提で計算した値」で固定した近似。
- * 到達見込み時期の推移は buildProjectionTrend が担う。
- * 行が1件だけの間は hasTrend=false。
- */
-export function buildProgressTrend(snapshots, { universityFundYen, requiredAssetsYen }) {
-  const rows = Array.isArray(snapshots) ? snapshots : [];
-  const points = rows.map((row) => {
-    const targetAssetsYen = Math.max(0, row.totalAssetsYen - universityFundYen);
-    return {
-      month: row.month,
-      fireTargetAssetsYen: targetAssetsYen,
-      progressRate:
-        requiredAssetsYen > 0 ? targetAssetsYen / requiredAssetsYen : null,
-    };
-  });
-  return { hasTrend: points.length >= 2, points };
-}
-
 /** 月キーが妥当なスナップショット行だけを、月の昇順に並べて返す。 */
 function sortedSnapshotRows(snapshots) {
   return (Array.isArray(snapshots) ? snapshots : [])
@@ -628,58 +608,34 @@ export function buildAssetGoals({ portfolio, baseParams }) {
 }
 
 /**
- * スナップショット各月について1億円目標の到達見込みを振り返り計算する。
- * buildProjectionTrend と同じ流儀（資産・年齢・収支はその月の値、前提は現在）。
- * 行が1件だけの間は hasTrend=false。
- */
-export function buildAssetGoalTrend(snapshots, { baseParams } = {}) {
-  const rows = sortedSnapshotRows(snapshots);
-  const points = rows.map((snapshot) => {
-    const totalAssetsYen = Math.max(0, Number(snapshot?.totalAssetsYen ?? 0));
-    const liabilitiesYen = Math.max(0, Number(snapshot?.totalLiabilitiesYen ?? 0));
-    const riskAssetsYen = Math.min(
-      Math.max(0, Number(snapshot?.riskAssetsYen ?? 0)),
-      totalAssetsYen,
-    );
-    const result = projectAssetGoals({
-      totalAssetsYen,
-      liabilitiesYen,
-      riskAssetsYen,
-      params: buildRetrospectiveParams({
-        snapshot,
-        baseParams,
-        initialAssetsYen: totalAssetsYen,
-        riskAssetsYen,
-      }),
-      startMonthKey: snapshot.month,
-    });
-    return { month: snapshot.month, total: result.total, net: result.net };
-  });
-  const hasTrend = points.length >= 2;
-  const previous = points[points.length - 2];
-  const latest = points[points.length - 1];
-  return {
-    hasTrend,
-    points,
-    delta: {
-      total: hasTrend ? projectionDeltaMonths(previous?.total, latest?.total) : null,
-      net: hasTrend ? projectionDeltaMonths(previous?.net, latest?.net) : null,
-    },
-  };
-}
-
-/**
  * 3目標を1つのグラフで見るための系列を組み立てる。
- * 実績はスナップショット（総資産・純資産）、見込みは buildAssetGoals の系列。
+ * 実績（総資産）は Money Forward の資産推移（history、月ごとに最後の日の値）と
+ * 月次スナップショットを月単位でつないだもの（同じ月はスナップショット優先）、
+ * 実績（純資産）はスナップショットのみ。見込みは buildAssetGoals の系列。
  * 見込みは、両目標の到達月（遅い方）＋24か月で打ち切り、どちらも見込みが
  * 立たない場合は開始から360か月（30年）までとする。
  */
-export function buildGoalChartData({ snapshots, assetGoals, fullRequiredAssetsYen, sideRequiredAssetsYen }) {
+export function buildGoalChartData({ snapshots, history, assetGoals, fullRequiredAssetsYen, sideRequiredAssetsYen }) {
   const rows = sortedSnapshotRows(snapshots);
-  const actualTotal = rows.map((row) => ({
-    month: row.month,
-    value: Math.max(0, Number(row.totalAssetsYen ?? 0)),
-  }));
+  const snapshotMonths = new Set(rows.map((row) => row.month));
+  const historyByMonth = new Map();
+  for (const point of Array.isArray(history) ? history : []) {
+    const month = String(point?.date ?? "").slice(0, 7);
+    if (!parseMonthKey(month)) continue;
+    const value = Number(point?.total);
+    if (!Number.isFinite(value)) continue;
+    // history は日付の昇順なので、同じ月は最後の日の値で上書きされる。
+    historyByMonth.set(month, Math.max(0, value));
+  }
+  const actualTotal = [
+    ...[...historyByMonth.entries()]
+      .filter(([month]) => !snapshotMonths.has(month))
+      .map(([month, value]) => ({ month, value })),
+    ...rows.map((row) => ({
+      month: row.month,
+      value: Math.max(0, Number(row.totalAssetsYen ?? 0)),
+    })),
+  ].sort((a, b) => a.month.localeCompare(b.month));
   const actualNet = rows.map((row) => ({
     month: row.month,
     value: Math.max(

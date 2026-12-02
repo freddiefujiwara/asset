@@ -6,7 +6,6 @@ import AssetCategoryCard from "@/components/AssetCategoryCard.vue";
 import AssetTreemap from "@/components/AssetTreemap.vue";
 import PieChart from "@/components/PieChart.vue";
 import GoalProgressChart from "@/components/GoalProgressChart.vue";
-import AssetHistoryChart from "@/components/AssetHistoryChart.vue";
 import { useFireProgressViewModel } from "@/features/progress/useFireProgressViewModel";
 import { formatSignedYen, formatYen } from "@/domain/format";
 import { formatSignedPercent, signedClass } from "@/domain/signed";
@@ -16,12 +15,6 @@ import { usePortfolioStore } from "@/stores/portfolio";
 
 const portfolioStore = usePortfolioStore();
 
-const monthLabel = (monthKey) => {
-  if (!monthKey) return "";
-  const [year, month] = monthKey.split("-");
-  return `${year}年${Number(month)}月`;
-};
-
 const {
   loading,
   error,
@@ -30,9 +23,6 @@ const {
   selectOwner,
   categoryCards,
   assetSegments,
-  largestHolding,
-  balanceMonthlyChanges,
-  assetHistory,
   riskAssetsTotal,
   dailyMoves,
   dailyMoveTotal,
@@ -62,12 +52,6 @@ const {
   progress: progressData,
   sideProgress,
   goalChart,
-  trendRows,
-  hasAnyTrend,
-  sideDeltaLabel,
-  fullDeltaLabel,
-  totalGoalDeltaLabel,
-  netGoalDeltaLabel,
 } = useFireProgressViewModel();
 </script>
 
@@ -275,99 +259,21 @@ const {
       <p class="back-top-wrap"><a href="#balance-sheet-top">↑ トップへ戻る</a></p>
     </section>
 
-    <section v-if="assetHistory.length" class="table-wrap">
-      <h2 class="section-title">資産推移（Money Forward）</h2>
-      <p class="meta">Money Forward の資産推移から転載した総資産の推移です（直近は日次、それ以前は月末時点）。</p>
-      <AssetHistoryChart :points="assetHistory" />
-    </section>
-
-    <section class="table-wrap">
-      <h2 class="section-title">前月比（月次スナップショット）</h2>
-      <template v-if="balanceMonthlyChanges.available">
-        <table>
-          <thead>
-            <tr><th>項目</th><th>{{ monthLabel(balanceMonthlyChanges.month) }}</th><th>前月比</th></tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in balanceMonthlyChanges.rows" :key="row.key">
-              <td>{{ row.label }}</td>
-              <td class="amount-value">{{ formatYen(row.currentYen) }}</td>
-              <td class="amount-value">{{ formatSignedYen(row.diffYen) }}<template v-if="row.diffRatePct != null">（{{ formatSignedPercent(row.diffRatePct, 1) }}）</template></td>
-            </tr>
-          </tbody>
-        </table>
-        <p class="meta">月末時点のスナップショット（{{ monthLabel(balanceMonthlyChanges.previousMonth) }} → {{ monthLabel(balanceMonthlyChanges.month) }}）で比較しています。スナップショットは世帯全体の値です。</p>
-      </template>
-      <p v-else class="meta">来月から表示されます（月末スナップショットが2か月分たまると表示されます）。</p>
-    </section>
-
-    <template v-if="progressData && sideProgress">
-<section class="table-wrap">
-        <h2 class="section-title">推移グラフ</h2>
-        <GoalProgressChart
-          :actual-total="goalChart.actualTotal"
-          :actual-net="goalChart.actualNet"
-          :projected-total="goalChart.projectedTotal"
-          :projected-net="goalChart.projectedNet"
-          :goal-yen="goalChart.goalYen"
-          :full-required-assets-yen="goalChart.fullRequiredAssetsYen"
-          :side-required-assets-yen="goalChart.sideRequiredAssetsYen"
-        />
-        <p class="meta">
-          実績は月次スナップショット、見込みは現在の前提でのシミュレーションです。
-          完全FIRE・サイドFIREの必要資産ラインは、現在の前提で計算した必要資産（固定）です。
-        </p>
-      </section>
-
-<section class="table-wrap">
-        <h2 class="section-title">推移（到達率と到達見込み）</h2>
-        <template v-if="hasAnyTrend">
-          <table>
-            <thead>
-              <tr>
-                <th>月</th><th>FIRE対象資産</th><th>到達率</th>
-                <th>到達見込み（サイドFIRE）</th><th>到達見込み（完全FIRE）</th>
-                <th>到達見込み（金融資産1億円）</th><th>到達見込み（純金融資産1億円）</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="row in trendRows" :key="row.month">
-                <td>{{ monthLabel(row.month) }}</td>
-                <td class="amount-value">{{ formatYen(row.fireTargetAssetsYen) }}</td>
-                <td>{{ row.progressRate != null ? `${(row.progressRate * 100).toFixed(1)}%` : "—" }}</td>
-                <td>{{ row.sideProjectedLabel }}</td>
-                <td>{{ row.fullProjectedLabel }}</td>
-                <td>{{ row.totalGoalProjectedLabel }}</td>
-                <td>{{ row.netGoalProjectedLabel }}</td>
-              </tr>
-            </tbody>
-          </table>
-          <p v-if="sideDeltaLabel" class="meta">サイドFIRE: {{ sideDeltaLabel }}</p>
-          <p v-if="fullDeltaLabel" class="meta">完全FIRE: {{ fullDeltaLabel }}</p>
-          <p v-if="totalGoalDeltaLabel" class="meta">金融資産1億円: {{ totalGoalDeltaLabel }}</p>
-          <p v-if="netGoalDeltaLabel" class="meta">純金融資産1億円: {{ netGoalDeltaLabel }}</p>
-          <p class="meta">到達率は、必要資産を現在の前提で計算した値で固定して比較しています。</p>
-          <p class="meta">
-            到達見込みは、各月の資産・収支（12か月平均）を現在の前提（利回り・月額投資など）で
-            エンジンに差し替えて振り返り計算したものです。前提が当時と異なるため、
-            当時の見込みそのものではありません。
-          </p>
-        </template>
-        <p v-else class="meta">
-          推移は来月から表示されます（月末スナップショットが2か月分たまると表示されます）。
-        </p>
-      </section>
-    </template>
-
-    <section v-if="largestHolding" class="table-wrap">
-      <h2 class="section-title">集中の確認</h2>
+    <section v-if="progressData && sideProgress" class="table-wrap">
+      <h2 class="section-title">推移グラフ</h2>
+      <GoalProgressChart
+        :actual-total="goalChart.actualTotal"
+        :actual-net="goalChart.actualNet"
+        :projected-total="goalChart.projectedTotal"
+        :projected-net="goalChart.projectedNet"
+        :goal-yen="goalChart.goalYen"
+        :full-required-assets-yen="goalChart.fullRequiredAssetsYen"
+        :side-required-assets-yen="goalChart.sideRequiredAssetsYen"
+      />
       <p class="meta">
-        最大の保有銘柄は {{ largestHolding.categoryTitle }}「{{ largestHolding.name }}」で
-        <span class="amount-value">{{ formatYen(largestHolding.amountYen) }}</span>、
-        リスク資産（<span class="amount-value">{{ formatYen(largestHolding.riskAssetsTotalYen) }}</span>）の
-        <strong>{{ largestHolding.ratioOfRiskAssetsPct !== null ? `${largestHolding.ratioOfRiskAssetsPct.toFixed(1)}%` : "-" }}</strong>
-        を占めます（評価損益 <span class="amount-value">{{ formatSignedYen(largestHolding.profitYen) }}</span>）。
-        偏りの確認用で、売買の指示ではありません。
+        実績（総資産）は Money Forward の資産推移と月次スナップショット、実績（純資産）は月次スナップショットです。
+        見込みは現在の前提でのシミュレーションです。
+        完全FIRE・サイドFIREの必要資産ラインは、現在の前提で計算した必要資産（固定）です。
       </p>
     </section>
 

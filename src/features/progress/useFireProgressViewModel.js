@@ -9,12 +9,9 @@ import {
   getUniversityFundYen,
 } from "@/domain/familyConfig";
 import {
-  buildAssetGoalTrend,
   buildAssetGoals,
   buildFireProgress,
   buildGoalChartData,
-  buildProjectionTrend,
-  buildProgressTrend,
   buildSideFireScenarios,
 } from "@/domain/progress";
 import { fireDate, formatMonths } from "@/features/fireSimulator/formatters";
@@ -22,7 +19,7 @@ import { estimateGrossFromNetYen } from "@/domain/grossIncome";
 
 /**
  * FIRE進捗のビューモデル。進捗本体は FIRE計算画面（/fire）、
- * 推移グラフと推移テーブルはバランスシート画面で使う。
+ * 推移グラフはバランスシート画面で使う。
  * 前提（利回り・生活費・収入・ローン等）はFIRE計算画面と共有の
  * fireSimulator ストアの既定値を使い、入力は持たない。
  */
@@ -128,32 +125,6 @@ export function useFireProgressViewModel() {
     };
   });
 
-  const trend = computed(() => {
-    const requiredAssetsYen = progress.value?.side?.requiredAssetsYen;
-    if (!requiredAssetsYen) return { hasTrend: false, points: [] };
-    return buildProgressTrend(data.value?.snapshots ?? [], {
-      universityFundYen: getUniversityFundYen(),
-      requiredAssetsYen,
-    });
-  });
-
-  // 到達見込み時期の推移（各月の資産・収支を現在の前提で振り返り計算）。
-  const projectionTrend = computed(() =>
-    buildProjectionTrend(data.value?.snapshots ?? [], {
-      baseParams: baseParams.value,
-      universityFundYen: getUniversityFundYen(),
-      sideFireAnnualIncomeYen: getSideFireAnnualIncomeYen(),
-    }),
-  );
-
-  const describeProjection = (projection) => {
-    if (!projection) return "—";
-    if (projection.alreadyReached) return "到達可能な水準";
-    if (!projection.reached || !projection.projectedMonth) return "見込みなし";
-    const [year, month] = projection.projectedMonth.split("-").map(Number);
-    return `${year}年${month}月`;
-  };
-
   // 1億円目標（金融資産・純金融資産）の現在の達成度と見込み。
   const assetGoals = computed(() =>
     data.value
@@ -177,73 +148,16 @@ export function useFireProgressViewModel() {
   const totalGoal = computed(() => describeGoal(assetGoals.value?.total));
   const netGoal = computed(() => describeGoal(assetGoals.value?.net));
 
-  // 1億円目標の到達見込みの推移（スナップショットでの振り返り計算）。
-  const goalTrend = computed(() =>
-    buildAssetGoalTrend(data.value?.snapshots ?? [], {
-      baseParams: baseParams.value,
-    }),
-  );
-
   // 目標を1つのグラフで見るための系列（実績＋見込み＋目標ライン）。
+  // 実績（総資産）は Money Forward の資産推移（bsHistory）とスナップショット。
   const goalChart = computed(() =>
     buildGoalChartData({
       snapshots: data.value?.snapshots ?? [],
+      history: data.value?.bsHistory ?? [],
       assetGoals: assetGoals.value,
       fullRequiredAssetsYen: progress.value?.full?.requiredAssetsYen ?? null,
       sideRequiredAssetsYen: progress.value?.side?.requiredAssetsYen ?? null,
     }),
-  );
-
-  const describeGoalProjection = (projection) => {
-    if (!projection) return "—";
-    if (projection.alreadyReached) return "達成済み";
-    if (!projection.reached || !projection.projectedMonth) return "見込みなし";
-    const [year, month] = projection.projectedMonth.split("-").map(Number);
-    return `${year}年${month}月`;
-  };
-
-  // 到達率の推移と到達見込みの推移を月で突き合わせた表示行。
-  const trendRows = computed(() => {
-    const rateByMonth = new Map(
-      trend.value.points.map((point) => [point.month, point]),
-    );
-    const goalByMonth = new Map(
-      goalTrend.value.points.map((point) => [point.month, point]),
-    );
-    return projectionTrend.value.points.map((point) => ({
-      month: point.month,
-      fireTargetAssetsYen:
-        rateByMonth.get(point.month)?.fireTargetAssetsYen ?? point.fireTargetAssetsYen,
-      progressRate: rateByMonth.get(point.month)?.progressRate ?? null,
-      sideProjectedLabel: describeProjection(point.side),
-      fullProjectedLabel: describeProjection(point.full),
-      totalGoalProjectedLabel: describeGoalProjection(goalByMonth.get(point.month)?.total),
-      netGoalProjectedLabel: describeGoalProjection(goalByMonth.get(point.month)?.net),
-    }));
-  });
-
-  const hasAnyTrend = computed(
-    () => trend.value.hasTrend || projectionTrend.value.hasTrend,
-  );
-
-  const describeDelta = (delta) => {
-    if (delta == null) return null;
-    if (delta > 0) return `先月より見込みが${delta}か月近づきました`;
-    if (delta < 0) return `先月より見込みが${-delta}か月遠のきました`;
-    return "先月から見込みは変わりません";
-  };
-
-  const sideDeltaLabel = computed(() =>
-    describeDelta(projectionTrend.value.delta.side),
-  );
-  const fullDeltaLabel = computed(() =>
-    describeDelta(projectionTrend.value.delta.full),
-  );
-  const totalGoalDeltaLabel = computed(() =>
-    describeDelta(goalTrend.value.delta.total),
-  );
-  const netGoalDeltaLabel = computed(() =>
-    describeDelta(goalTrend.value.delta.net),
   );
 
   const milestones = computed(() =>
@@ -270,19 +184,10 @@ export function useFireProgressViewModel() {
     bothReached,
     primaryProgress,
     secondaryProgress,
-    trend,
-    projectionTrend,
-    trendRows,
-    hasAnyTrend,
-    sideDeltaLabel,
-    fullDeltaLabel,
     assetGoals,
     totalGoal,
     netGoal,
-    goalTrend,
     goalChart,
-    totalGoalDeltaLabel,
-    netGoalDeltaLabel,
     milestones,
     universityFundYen: getUniversityFundYen(),
   };

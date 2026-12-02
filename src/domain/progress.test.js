@@ -7,14 +7,12 @@ import {
 import {
   ASSET_GOAL_YEN,
   ageAtSnapshotMonth,
-  buildAssetGoalTrend,
   buildAssetGoals,
   buildFireProgress,
   buildGoalChartData,
   buildSideFireScenarios,
   buildSideFireTrajectories,
   buildSideFireAnnualSimulations,
-  buildProgressTrend,
   buildProjectionTrend,
   computeFireTargetAssetsYen,
   projectLiabilitiesYen,
@@ -361,33 +359,6 @@ describe("selectProgressFocus", () => {
   });
 });
 
-describe("buildProgressTrend", () => {
-  const snapshots = [
-    { month: "2026-10", totalAssetsYen: 77000000 },
-    { month: "2026-11", totalAssetsYen: 78139712 },
-  ];
-
-  it("builds monthly progress rates against the current required assets", () => {
-    const trend = buildProgressTrend(snapshots, {
-      universityFundYen: getUniversityFundYen(),
-      requiredAssetsYen: 100000000,
-    });
-    expect(trend.hasTrend).toBe(true);
-    expect(trend.points).toEqual([
-      { month: "2026-10", fireTargetAssetsYen: 68000000, progressRate: 0.68 },
-      { month: "2026-11", fireTargetAssetsYen: 69139712, progressRate: 0.69139712 },
-    ]);
-  });
-
-  it("has no trend with a single snapshot", () => {
-    const trend = buildProgressTrend(snapshots.slice(1), {
-      universityFundYen: getUniversityFundYen(),
-      requiredAssetsYen: 100000000,
-    });
-    expect(trend.hasTrend).toBe(false);
-    expect(trend.points).toHaveLength(1);
-  });
-});
 
 describe("ageAtSnapshotMonth", () => {
   it("derives the age at the end of the snapshot month from the birth date", () => {
@@ -543,27 +514,6 @@ describe("buildFireProgress edge cases", () => {
   });
 });
 
-describe("buildProgressTrend edge cases", () => {
-  it("treats a non-array snapshots argument as empty", () => {
-    const trend = buildProgressTrend(null, {
-      universityFundYen: getUniversityFundYen(),
-      requiredAssetsYen: 100000000,
-    });
-    expect(trend.hasTrend).toBe(false);
-    expect(trend.points).toEqual([]);
-  });
-
-  it("reports a null progress rate when the required assets are zero", () => {
-    const trend = buildProgressTrend(
-      [
-        { month: "2026-10", totalAssetsYen: 77000000 },
-        { month: "2026-11", totalAssetsYen: 78139712 },
-      ],
-      { universityFundYen: getUniversityFundYen(), requiredAssetsYen: 0 },
-    );
-    expect(trend.points.map((point) => point.progressRate)).toEqual([null, null]);
-  });
-});
 
 describe("buildProjectionTrend edge cases", () => {
   it("treats a non-array snapshots argument as empty", () => {
@@ -695,51 +645,6 @@ describe("buildAssetGoals", () => {
   });
 });
 
-describe("buildAssetGoalTrend", () => {
-  const snapshotA = {
-    month: "2026-10",
-    totalAssetsYen: 77000000,
-    totalLiabilitiesYen: 11600000,
-    riskAssetsYen: 69000000,
-    livingCost12mAvgYen: 470000,
-    income12mAvgYen: 1050000,
-  };
-  const snapshotB = {
-    month: "2026-11",
-    totalAssetsYen: 78139712,
-    totalLiabilitiesYen: 11510887,
-    riskAssetsYen: 70630234,
-    livingCost12mAvgYen: 461012,
-    income12mAvgYen: 1056465,
-  };
-
-  it("builds per-month goal projections with deltas", () => {
-    const trend = buildAssetGoalTrend([snapshotB, snapshotA], { baseParams });
-    expect(trend.hasTrend).toBe(true);
-    expect(trend.points.map((p) => p.month)).toEqual(["2026-10", "2026-11"]);
-    expect(trend.points[1].total.projectedMonth).not.toBeNull();
-    expect(trend.delta.total).not.toBeNull();
-    expect(trend.delta.net).not.toBeNull();
-  });
-
-  it("has no trend with a single snapshot and tolerates non-array input", () => {
-    const single = buildAssetGoalTrend([snapshotA], { baseParams });
-    expect(single.hasTrend).toBe(false);
-    expect(single.delta).toEqual({ total: null, net: null });
-    const empty = buildAssetGoalTrend(null, { baseParams });
-    expect(empty.points).toEqual([]);
-    expect(empty.hasTrend).toBe(false);
-  });
-
-  it("skips snapshots with invalid months and missing amounts", () => {
-    const trend = buildAssetGoalTrend(
-      [{ month: "bad" }, { month: "2026-10" }],
-      { baseParams },
-    );
-    expect(trend.points).toHaveLength(1);
-    expect(trend.points[0].total.progressRate).toBe(0);
-  });
-});
 
 describe("buildGoalChartData", () => {
   const snapshots = [
@@ -785,6 +690,59 @@ describe("buildGoalChartData", () => {
     expect(chart.fullRequiredAssetsYen).toBeNull();
     expect(chart.sideRequiredAssetsYen).toBeNull();
     expect(chart.actualTotal).toEqual([]);
+  });
+
+  it("merges the Money Forward history into the actual totals by month", () => {
+    const history = [
+      { date: "2014-09-30", total: 1000000 },
+      { date: "2014-10-31", total: 1100000 },
+      { date: "2026-10-15", total: 76000000 },
+      { date: "2026-10-31", total: 76500000 },
+      { date: "2026-11-30", total: 77000000 },
+      { date: "2026-12-01", total: 78000000 },
+      { date: "2026-12-02", total: 78270686 },
+    ];
+    const chart = buildGoalChartData({
+      snapshots,
+      history,
+      assetGoals: null,
+      fullRequiredAssetsYen: null,
+    });
+    // 月ごとに最後の日の値を取り、スナップショットのある月はそちらを優先する。
+    expect(chart.actualTotal).toEqual([
+      { month: "2014-09", value: 1000000 },
+      { month: "2014-10", value: 1100000 },
+      { month: "2026-10", value: 77000000 },
+      { month: "2026-11", value: 78139712 },
+      { month: "2026-12", value: 78270686 },
+    ]);
+    // 純資産の実績はスナップショットのみ（履歴に負債はない）。
+    expect(chart.actualNet).toEqual([
+      { month: "2026-10", value: 65400000 },
+      { month: "2026-11", value: 66628825 },
+    ]);
+  });
+
+  it("skips malformed history points", () => {
+    const chart = buildGoalChartData({
+      snapshots: [],
+      history: [
+        { date: "not-a-date", total: 100 },
+        { date: "2020-01-31", total: "abc" },
+        null,
+        { date: "2020-02-29", total: 200 },
+      ],
+      assetGoals: null,
+      fullRequiredAssetsYen: null,
+    });
+    expect(chart.actualTotal).toEqual([{ month: "2020-02", value: 200 }]);
+    const noHistory = buildGoalChartData({
+      snapshots: [],
+      history: null,
+      assetGoals: null,
+      fullRequiredAssetsYen: null,
+    });
+    expect(noHistory.actualTotal).toEqual([]);
   });
 
   it("tolerates missing asset goals and snapshots", () => {
