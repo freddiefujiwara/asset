@@ -19,6 +19,7 @@ import {
 } from "@/domain/holdings";
 import { useInitialHashRestore } from "@/composables/useInitialHashRestore";
 import { buildAssetSegments } from "@/domain/assetSummary";
+import { buildMonthlyAssetComposition } from "@/domain/assetHistory";
 import { buildRegionAllocation } from "@/domain/region";
 
 const KEY_MAP = {
@@ -136,6 +137,10 @@ export function useBalanceSheetViewModel() {
       categoryCards: categoryCards.value,
     }),
   );
+  // 資産構成の推移（Money Forward の資産推移を月次のカテゴリ別残高に整えたもの）。
+  const assetComposition = computed(() =>
+    buildMonthlyAssetComposition(data.value?.bsHistory ?? []),
+  );
   const dailyMoves = computed(() => summary.value.dailyMoves);
   const dailyMoveTotal = computed(() => summary.value.dailyMoveTotal);
   const dailyMoveClass = computed(() => signedClass(dailyMoveTotal.value));
@@ -216,6 +221,7 @@ export function useBalanceSheetViewModel() {
     selectOwner,
     categoryCards,
     assetSegments,
+    assetComposition,
     riskAssetsTotal,
     dailyMoves,
     dailyMoveTotal,

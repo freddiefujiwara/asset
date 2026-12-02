@@ -6,6 +6,7 @@ import AssetCategoryCard from "@/components/AssetCategoryCard.vue";
 import AssetTreemap from "@/components/AssetTreemap.vue";
 import PieChart from "@/components/PieChart.vue";
 import GoalProgressChart from "@/components/GoalProgressChart.vue";
+import AssetCompositionChart from "@/components/AssetCompositionChart.vue";
 import { useFireProgressViewModel } from "@/features/progress/useFireProgressViewModel";
 import { formatSignedYen, formatYen } from "@/domain/format";
 import { formatSignedPercent, signedClass } from "@/domain/signed";
@@ -23,6 +24,7 @@ const {
   selectOwner,
   categoryCards,
   assetSegments,
+  assetComposition,
   riskAssetsTotal,
   dailyMoves,
   dailyMoveTotal,
@@ -257,6 +259,12 @@ const {
         :is-liability="config.isLiability"
       />
       <p class="back-top-wrap"><a href="#balance-sheet-top">↑ トップへ戻る</a></p>
+    </section>
+
+    <section v-if="assetComposition.length" class="table-wrap">
+      <h2 class="section-title">資産構成の推移</h2>
+      <AssetCompositionChart :points="assetComposition" />
+      <p class="meta">Money Forward の資産推移から転載した、月末時点のカテゴリ別残高です。</p>
     </section>
 
     <section v-if="progressData && sideProgress" class="table-wrap">
