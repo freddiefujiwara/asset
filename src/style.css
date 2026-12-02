@@ -487,7 +487,6 @@ td {
   user-select: none;
 }
 
-:root[data-private="on"] .asset-history-y-axis-label,
 :root[data-private="on"] .trend-y-axis-label,
 :root[data-private="on"] .cash-flow-y-axis-label,
 :root[data-private="on"] .fire-y-axis-label,

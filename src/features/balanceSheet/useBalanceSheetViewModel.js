@@ -18,11 +18,7 @@ import {
   getYahooSymbol,
 } from "@/domain/holdings";
 import { useInitialHashRestore } from "@/composables/useInitialHashRestore";
-import {
-  buildAssetSegments,
-  buildBalanceMonthlyChanges,
-  findLargestHolding,
-} from "@/domain/assetSummary";
+import { buildAssetSegments } from "@/domain/assetSummary";
 import { buildRegionAllocation } from "@/domain/region";
 
 const KEY_MAP = {
@@ -140,17 +136,6 @@ export function useBalanceSheetViewModel() {
       categoryCards: categoryCards.value,
     }),
   );
-  // 単一銘柄の集中表示（分母はリスク資産合計＝明細の「リスク比」と同じ）。
-  const largestHolding = computed(() =>
-    findLargestHolding(filteredHoldings.value, riskAssetsTotal.value),
-  );
-  // 前月比（月次スナップショットは世帯全体の値）。
-  const balanceMonthlyChanges = computed(() =>
-    buildBalanceMonthlyChanges(data.value?.snapshots ?? []),
-  );
-  // Money Forward の資産推移（bs-history.csv がデータフォルダに置かれると
-  // GAS がそのまま返す。世帯全体の総資産の系列）。
-  const assetHistory = computed(() => data.value?.bsHistory ?? []);
   const dailyMoves = computed(() => summary.value.dailyMoves);
   const dailyMoveTotal = computed(() => summary.value.dailyMoveTotal);
   const dailyMoveClass = computed(() => signedClass(dailyMoveTotal.value));
@@ -231,9 +216,6 @@ export function useBalanceSheetViewModel() {
     selectOwner,
     categoryCards,
     assetSegments,
-    largestHolding,
-    balanceMonthlyChanges,
-    assetHistory,
     riskAssetsTotal,
     dailyMoves,
     dailyMoveTotal,

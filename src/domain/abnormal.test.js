@@ -9,7 +9,7 @@ import { normalizePortfolio } from "./normalize";
 import { assetDisplayName } from "./family";
 import { holdingRowKey } from "./format";
 import { buildRegionAllocation, classifyRegion } from "./region";
-import { buildAssetSegments, findLargestHolding } from "./assetSummary";
+import { buildAssetSegments } from "./assetSummary";
 import {
   aggregateByCategory,
   aggregateByMonth,
@@ -175,14 +175,6 @@ describe("buildAssetSegments with deformed view-model values", () => {
     expect(segments.ageLockedYen).toBe(30);
   });
 
-  it("findLargestHolding reads a non-numeric risk total as zero", () => {
-    const largest = findLargestHolding(
-      { stocks: [{ "名称": "x", "評価額": "10" }] },
-      "abc",
-    );
-    expect(largest.riskAssetsTotalYen).toBe(0);
-    expect(largest.ratioOfRiskAssetsPct).toBeNull();
-  });
 });
 
 describe("cash flow aggregates with deformed inputs", () => {
