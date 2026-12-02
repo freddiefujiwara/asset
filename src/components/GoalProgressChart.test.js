@@ -47,4 +47,49 @@ describe("GoalProgressChart", () => {
     expect(wrapper.find("svg").exists()).toBe(false);
     expect(wrapper.text()).toContain("グラフのデータがまだありません");
   });
+
+  it("overlays the composition as stacked bars behind the lines", () => {
+    const composition = [
+      {
+        month: "2026-10",
+        total: 77000000,
+        segments: { deposit: 7000000, stock: 0, fund: 70000000, pension: 0, crypto: 0, point: 0 },
+      },
+      {
+        month: "2026-11",
+        total: 78139712,
+        segments: { deposit: 7139712, stock: 0, fund: 71000000, pension: 0, crypto: 0, point: 0 },
+      },
+    ];
+    const wrapper = mount(GoalProgressChart, {
+      props: {
+        actualTotal: series,
+        actualNet: [],
+        projectedTotal: [],
+        projectedNet: [],
+        composition,
+        goalYen: 100000000,
+        fullRequiredAssetsYen: null,
+      },
+    });
+    // 各月とも預金・現金と投資信託だけが正の値なので、バーは2本ずつ。
+    expect(wrapper.findAll("rect")).toHaveLength(4);
+    expect(wrapper.text()).toContain("預金・現金");
+    expect(wrapper.text()).toContain("投資信託");
+  });
+
+  it("renders no bars or category legend without composition", () => {
+    const wrapper = mount(GoalProgressChart, {
+      props: {
+        actualTotal: series,
+        actualNet: [],
+        projectedTotal: [],
+        projectedNet: [],
+        goalYen: 100000000,
+        fullRequiredAssetsYen: null,
+      },
+    });
+    expect(wrapper.findAll("rect")).toHaveLength(0);
+    expect(wrapper.text()).not.toContain("預金・現金");
+  });
 });

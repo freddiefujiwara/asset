@@ -6,7 +6,6 @@ import AssetCategoryCard from "@/components/AssetCategoryCard.vue";
 import AssetTreemap from "@/components/AssetTreemap.vue";
 import PieChart from "@/components/PieChart.vue";
 import GoalProgressChart from "@/components/GoalProgressChart.vue";
-import AssetCompositionChart from "@/components/AssetCompositionChart.vue";
 import { useFireProgressViewModel } from "@/features/progress/useFireProgressViewModel";
 import { formatSignedYen, formatYen } from "@/domain/format";
 import { formatSignedPercent, signedClass } from "@/domain/signed";
@@ -261,12 +260,6 @@ const {
       <p class="back-top-wrap"><a href="#balance-sheet-top">↑ トップへ戻る</a></p>
     </section>
 
-    <section v-if="assetComposition.length" class="table-wrap">
-      <h2 class="section-title">資産構成の推移</h2>
-      <AssetCompositionChart :points="assetComposition" />
-      <p class="meta">Money Forward の資産推移から転載した、月末時点のカテゴリ別残高です。</p>
-    </section>
-
     <section v-if="progressData && sideProgress" class="table-wrap">
       <h2 class="section-title">推移グラフ</h2>
       <GoalProgressChart
@@ -274,11 +267,13 @@ const {
         :actual-net="goalChart.actualNet"
         :projected-total="goalChart.projectedTotal"
         :projected-net="goalChart.projectedNet"
+        :composition="assetComposition"
         :goal-yen="goalChart.goalYen"
         :full-required-assets-yen="goalChart.fullRequiredAssetsYen"
         :side-required-assets-yen="goalChart.sideRequiredAssetsYen"
       />
       <p class="meta">
+        棒グラフは Money Forward の資産推移による月末時点のカテゴリ別残高です。
         実績（総資産）は Money Forward の資産推移と月次スナップショット、実績（純資産）は月次スナップショットです。
         見込みは現在の前提でのシミュレーションです。
         完全FIRE・サイドFIREの必要資産ラインは、現在の前提で計算した必要資産（固定）です。
