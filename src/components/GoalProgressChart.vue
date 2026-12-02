@@ -1,16 +1,20 @@
 <script setup>
 import { computed } from "vue";
+import { ASSET_COMPOSITION_CATEGORIES } from "@/domain/assetHistory";
 
 /**
  * 目標（サイドFIRE・完全FIRE・金融資産1億円・純金融資産1億円）を1つのグラフで見る部品。
- * 実績（スナップショット）は実線、見込み（シミュレーション）は破線で描き、
+ * 実績は実線、見込み（シミュレーション）は破線で描き、
  * 1億円ラインと両FIREの必要資産ラインを横線で示す。
+ * composition（Money Forward の資産推移の月次カテゴリ別残高）があれば、
+ * 実績の背景に積み上げ棒グラフを重ねる。
  */
 const props = defineProps({
   actualTotal: { type: Array, default: () => [] },
   actualNet: { type: Array, default: () => [] },
   projectedTotal: { type: Array, default: () => [] },
   projectedNet: { type: Array, default: () => [] },
+  composition: { type: Array, default: () => [] },
   goalYen: { type: Number, default: 0 },
   fullRequiredAssetsYen: { type: Number, default: null },
   sideRequiredAssetsYen: { type: Number, default: null },
@@ -53,6 +57,8 @@ const yMax = computed(() => {
   return Math.max(...values, 1) * 1.05;
 });
 const yMin = computed(() => {
+  // 積み上げ棒グラフは0を基線にするため、棒があるときは下限を0に固定する。
+  if (props.composition.length) return 0;
   const values = allPoints.value.map((p) => p.value);
   return values.length ? Math.min(...values) * 0.95 : 0;
 });
@@ -68,6 +74,32 @@ const y = (value) =>
 
 const toPoints = (series) =>
   series.map((p) => `${x(p.month)},${y(p.value)}`).join(" ");
+
+// 積み上げ棒グラフ（月次カテゴリ別残高）。1か月分の横幅の8割を棒にする。
+const barWidth = computed(() => {
+  const span = Math.max(1, xMax.value - xMin.value);
+  return Math.max(1, ((WIDTH - PADDING.left - PADDING.right) / span) * 0.8);
+});
+const bars = computed(() =>
+  props.composition.map((point) => {
+    let cumulative = 0;
+    const segments = [];
+    for (const def of ASSET_COMPOSITION_CATEGORIES) {
+      const value = point.segments[def.key] ?? 0;
+      if (value > 0) {
+        segments.push({
+          key: def.key,
+          color: def.color,
+          x: x(point.month) - barWidth.value / 2,
+          y: y(cumulative + value),
+          height: Math.max(0, y(cumulative) - y(cumulative + value)),
+        });
+      }
+      cumulative += value;
+    }
+    return { month: point.month, segments };
+  }),
+);
 
 const formatOku = (value) => `${(value / 100000000).toFixed(1)}億円`;
 
@@ -171,6 +203,20 @@ const hasData = computed(() => allPoints.value.length > 0);
         stroke-dasharray="6 4"
       />
 
+      <!-- 資産構成（積み上げ棒グラフ、実績の背景） -->
+      <g v-for="bar in bars" :key="`bar-${bar.month}`">
+        <rect
+          v-for="segment in bar.segments"
+          :key="segment.key"
+          :x="segment.x"
+          :y="segment.y"
+          :width="barWidth"
+          :height="segment.height"
+          :fill="segment.color"
+          fill-opacity="0.55"
+        />
+      </g>
+
       <!-- 見込み（破線） -->
       <polyline
         v-if="projectedTotal.length"
@@ -228,6 +274,15 @@ const hasData = computed(() => allPoints.value.length > 0);
       <div v-if="sideRequiredAssetsYen" class="legend-item">
         <span class="line" style="border-bottom: 2px dashed #8b5cf6"></span>サイドFIREの必要資産
       </div>
+      <template v-if="composition.length">
+        <div
+          v-for="def in ASSET_COMPOSITION_CATEGORIES"
+          :key="def.key"
+          class="legend-item"
+        >
+          <span class="swatch" :style="{ background: def.color }"></span>{{ def.label }}
+        </div>
+      </template>
     </div>
   </div>
 </template>
@@ -251,5 +306,12 @@ const hasData = computed(() => allPoints.value.length > 0);
   display: inline-block;
   width: 22px;
   height: 0;
+}
+
+.legend-item .swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
 }
 </style>
