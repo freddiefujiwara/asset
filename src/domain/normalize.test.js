@@ -2,6 +2,20 @@ import { describe, expect, it } from "vitest";
 import { normalizePortfolio } from "./normalize";
 
 describe("normalizePortfolio", () => {
+  it("converts bs-history rows into the asset history series", () => {
+    const normalized = normalizePortfolio({
+      "bs-history": [
+        { "日付": "2026-12-02", "合計": "78,270,686", "投資信託": "50,057,531" },
+        { "日付": "2014-09-30", "合計": "1200000" },
+      ],
+    });
+    expect(normalized.bsHistory).toEqual([
+      { date: "2014-09-30", total: 1200000, categories: {} },
+      { date: "2026-12-02", total: 78270686, categories: { "投資信託": 50057531 } },
+    ]);
+    expect(normalizePortfolio({}).bsHistory).toEqual([]);
+  });
+
   it("numeric strings are parsed and totals computed", () => {
     const api = {
       breakdown: [

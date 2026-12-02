@@ -6,6 +6,7 @@ import AssetCategoryCard from "@/components/AssetCategoryCard.vue";
 import AssetTreemap from "@/components/AssetTreemap.vue";
 import PieChart from "@/components/PieChart.vue";
 import GoalProgressChart from "@/components/GoalProgressChart.vue";
+import AssetHistoryChart from "@/components/AssetHistoryChart.vue";
 import { useFireProgressViewModel } from "@/features/progress/useFireProgressViewModel";
 import { formatSignedYen, formatYen } from "@/domain/format";
 import { formatSignedPercent, signedClass } from "@/domain/signed";
@@ -31,6 +32,7 @@ const {
   assetSegments,
   largestHolding,
   balanceMonthlyChanges,
+  assetHistory,
   riskAssetsTotal,
   dailyMoves,
   dailyMoveTotal,
@@ -271,6 +273,12 @@ const {
         :is-liability="config.isLiability"
       />
       <p class="back-top-wrap"><a href="#balance-sheet-top">↑ トップへ戻る</a></p>
+    </section>
+
+    <section v-if="assetHistory.length" class="table-wrap">
+      <h2 class="section-title">資産推移（Money Forward）</h2>
+      <p class="meta">Money Forward の資産推移から転載した総資産の推移です（直近は日次、それ以前は月末時点）。</p>
+      <AssetHistoryChart :points="assetHistory" />
     </section>
 
     <section class="table-wrap">
