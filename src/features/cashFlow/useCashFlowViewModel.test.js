@@ -482,7 +482,7 @@ describe("jumpToCategoryDetail", () => {
     vm.jumpToCategoryDetail({ section: "fixed", label: "食費/食料品" });
     const filter = `l:${encodeURIComponent("食費")}+s:${encodeURIComponent("食料品")}`;
     expect(push).toHaveBeenCalledWith(
-      expect.objectContaining({ path: `/cash-flow/detail/202502/${filter}/date-desc/open/fixed` }),
+      expect.objectContaining({ path: `/cash-flow/detail/202502/${filter}/amount-asc/open/fixed` }),
     );
     expect(vm.plOpenSection.value).toBe("fixed");
   });
@@ -494,29 +494,51 @@ describe("jumpToCategoryDetail", () => {
     vm.jumpToCategoryDetail({ section: "expense", label: "その他入金" });
     expect(push).toHaveBeenCalledWith(
       expect.objectContaining({
-        path: `/cash-flow/detail/202502/l:${encodeURIComponent("その他入金")}/date-desc`,
+        path: `/cash-flow/detail/202502/l:${encodeURIComponent("その他入金")}/amount-asc`,
       }),
     );
     push.mockClear();
     vm.jumpToCategoryDetail({ label: null });
     expect(push).toHaveBeenCalledWith(
-      expect.objectContaining({ path: "/cash-flow/detail/202502/all/date-desc" }),
+      expect.objectContaining({ path: "/cash-flow/detail/202502/all/amount-asc" }),
     );
     push.mockClear();
     vm.jumpToCategoryDetail();
     expect(push).toHaveBeenCalledWith(
-      expect.objectContaining({ path: "/cash-flow/detail/202502/all/date-desc" }),
+      expect.objectContaining({ path: "/cash-flow/detail/202502/all/amount-asc" }),
     );
   });
 
   it("does not push when already on that detail URL", () => {
     const filter = `l:${encodeURIComponent("食費")}+s:${encodeURIComponent("食料品")}`;
     // selectedMonth は明細データの最新月（このフィクスチャでは 2025-05）になる。
-    routeRef.fullPath = `/cash-flow/detail/202505/${filter}/date-desc/open/fixed`;
+    routeRef.fullPath = `/cash-flow/detail/202505/${filter}/amount-asc/open/fixed`;
     const vm = createVm();
     push.mockClear();
     vm.jumpToCategoryDetail({ section: "fixed", label: "食費/食料品" });
     expect(push).not.toHaveBeenCalled();
+  });
+
+  it("sorts the jumped-to detail by amount so the biggest expense comes first", () => {
+    dataRef.value = {
+      cashFlow: [
+        { date: "2025-02-05", amount: -1000, isTransfer: false, category: "食費/食料品", name: "small" },
+        { date: "2025-02-06", amount: -9000, isTransfer: false, category: "食費/食料品", name: "big" },
+        { date: "2025-02-07", amount: -3000, isTransfer: false, category: "食費/食料品", name: "mid" },
+      ],
+    };
+    routeRef.fullPath = "/cash-flow/202502";
+    const vm = createVm();
+    push.mockClear();
+    vm.jumpToCategoryDetail({ section: "fixed", label: "食費/食料品" });
+    const detailPath = push.mock.calls.at(-1)[0].path;
+    expect(detailPath).toContain("/amount-asc/");
+
+    routeRef.fullPath = detailPath;
+    const detail = createVm();
+    expect(detail.sortKey.value).toBe("amount");
+    expect(detail.sortOrder.value).toBe("asc");
+    expect(detail.filteredCashFlow.value.map((row) => row.name)).toEqual(["big", "mid", "small"]);
   });
 });
 
@@ -665,7 +687,7 @@ describe("useCashFlowViewModel yearly tab", () => {
     vm.jumpToCategoryDetailFromYear({ section: "fixed", label: "住宅/ローン返済" });
     const detailPath = push.mock.calls.at(-1)[0].path;
     expect(detailPath).toBe(
-      "/cash-flow/detail/2025/l:%E4%BD%8F%E5%AE%85+s:%E3%83%AD%E3%83%BC%E3%83%B3%E8%BF%94%E6%B8%88/date-desc/open/fixed",
+      "/cash-flow/detail/2025/l:%E4%BD%8F%E5%AE%85+s:%E3%83%AD%E3%83%BC%E3%83%B3%E8%BF%94%E6%B8%88/amount-asc/open/fixed",
     );
 
     routeRef.fullPath = detailPath;
