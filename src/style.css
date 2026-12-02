@@ -519,6 +519,13 @@ td {
   scroll-margin-top: 10px;
 }
 
+@media (max-width: 700px) {
+  /* sticky のカテゴリジャンプ（実測83px）に隠れないよう、着地位置をその分下げる */
+  .section-block {
+    scroll-margin-top: 91px;
+  }
+}
+
 .back-top-wrap {
   margin: 8px 0 2px;
 }
