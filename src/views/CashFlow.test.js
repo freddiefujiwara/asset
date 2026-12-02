@@ -102,7 +102,7 @@ describe("CashFlow yearly round trip", () => {
     await wrapper.findAll(".pl-cat")[0].trigger("click");
     await nextTick();
     expect(routeRef.fullPath).toBe(
-      "/cash-flow/detail/2025/l:%E4%BD%8F%E5%AE%85+s:%E3%83%AD%E3%83%BC%E3%83%B3%E8%BF%94%E6%B8%88/date-desc/open/fixed",
+      "/cash-flow/detail/2025/l:%E4%BD%8F%E5%AE%85+s:%E3%83%AD%E3%83%BC%E3%83%B3%E8%BF%94%E6%B8%88/amount-asc/open/fixed",
     );
 
     // 明細（年単位の絞り込み）では「年次に戻る」になり、年次へ戻れる

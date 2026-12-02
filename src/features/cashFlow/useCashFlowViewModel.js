@@ -341,8 +341,10 @@ export function useCashFlowViewModel() {
         search: "",
         includeTransfers: includeTransfers.value,
       },
-      sortKey: sortKey.value,
-      sortOrder: sortOrder.value,
+      // 飛んだ先では、知りたい情報（金額の大きい支出）が上に来る並びにする。
+      // 支出はマイナスなので、金額の昇順＝大きい支出が先頭に来る。
+      sortKey: "amount",
+      sortOrder: "asc",
       open,
     });
     if (path !== pathAndQueryOf(route.fullPath)) {
