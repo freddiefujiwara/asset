@@ -75,6 +75,98 @@ describe("simulateSideFirePlan", () => {
     expect(result.yearly.find((point) => point.age === 65).assetsYen).toBeGreaterThan(50000000);
   });
 
+  it("records the yearly flow breakdown when asked", () => {
+    const inputs = {
+      ...baseInputs,
+      postFireExtraMonthlyYen: 60000,
+      postFireFirstYearExtraYen: 1200000,
+      retirementLumpSumYen: 0,
+    };
+    const options = {
+      graduationMonthKey: "2030-01",
+      sideAnnualIncomeYen: 6000000,
+      annualReturnRate: 0,
+      inflationRate: 0,
+      spendingSafetyMarginRate: 0,
+    };
+    expect(simulateSideFirePlan(inputs, options).yearlyFlow).toBeNull();
+
+    const result = simulateSideFirePlan(inputs, { ...options, recordYearlyFlow: true });
+    const age50 = result.yearlyFlow.find((row) => row.age === 50);
+    expect(age50.side).toBe(6000000);
+    expect(age50.userSalary).toBe(0);
+    expect(age50.pension).toBe(0);
+    // 変動費＝（その他34万＋学費10万）×12、固定費＝（ローン6万＋FIRE後追加6万）×12、
+    // 特別＝初年度追加120万（この年だけ）。
+    expect(age50.living).toBe(5280000);
+    expect(age50.fixed).toBe(1440000);
+    expect(age50.special).toBe(1200000);
+    expect(age50.tax).toBe(0);
+    expect(age50.withdrawal).toBe(1920000);
+    expect(age50.surplus).toBe(0);
+    expect(age50.assetsYen).toBe(50000000 - 1920000);
+
+    const age51 = result.yearlyFlow.find((row) => row.age === 51);
+    expect(age51.special).toBe(0);
+    expect(age51.withdrawal).toBe(720000);
+
+    // どの年も「収入＋取り崩し ＝ 支出＋税金＋積立」で釣り合う。
+    for (const row of result.yearlyFlow) {
+      const inflow = row.userSalary + row.spouseSalary + row.side + row.pension + row.withdrawal;
+      const outflow = row.fixed + row.living + row.special + row.tax + row.surplus;
+      expect(Math.abs(inflow - outflow)).toBeLessThanOrEqual(6);
+    }
+  });
+
+  it("records salary and surplus for the working years in the yearly flow", () => {
+    const result = simulateSideFirePlan(
+      { ...baseInputs, retirementLumpSumYen: 0 },
+      {
+        graduationMonthKey: "2031-01",
+        sideAnnualIncomeYen: 0,
+        annualReturnRate: 0,
+        inflationRate: 0,
+        spendingSafetyMarginRate: 0,
+        recordYearlyFlow: true,
+      },
+    );
+    const age50 = result.yearlyFlow.find((row) => row.age === 50);
+    expect(age50.userSalary).toBe(12000000);
+    expect(age50.spouseSalary).toBe(0);
+    expect(age50.fixed).toBe(720000);
+    expect(age50.living).toBe(5280000);
+    expect(age50.surplus).toBe(6000000);
+    expect(age50.withdrawal).toBe(0);
+  });
+
+  it("records the tax paid on withdrawals in the yearly flow", () => {
+    const result = simulateSideFirePlan(
+      {
+        ...baseInputs,
+        fireAssetsYen: 12000000,
+        totalAssetsYen: 12000000,
+        riskAssetsYen: 12000000,
+        riskCostBasisYen: 6000000,
+        taxRateOnGains: 0.20315,
+        postFireExtraMonthlyYen: 0,
+        postFireFirstYearExtraYen: 0,
+        retirementLumpSumYen: 0,
+      },
+      {
+        graduationMonthKey: "2030-01",
+        sideAnnualIncomeYen: 0,
+        annualReturnRate: 0,
+        inflationRate: 0,
+        spendingSafetyMarginRate: 0,
+        recordYearlyFlow: true,
+      },
+    );
+    const age50 = result.yearlyFlow.find((row) => row.age === 50);
+    expect(age50.tax).toBeGreaterThan(0);
+    // 取り崩しは支出600万＋税金で釣り合う。
+    expect(Math.abs(age50.withdrawal - (6000000 + age50.tax))).toBeLessThanOrEqual(6);
+  });
+
   it("reports the depletion month and age when spending drains the assets", () => {
     const result = simulateSideFirePlan(
       { ...baseInputs, fireAssetsYen: 6200000 },
