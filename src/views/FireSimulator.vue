@@ -12,7 +12,9 @@ const {
   inflationRateOptions,
   spendingSafetyMarginRate,
   spendingSafetyMarginOptions,
-  cards,
+  graduationBars,
+  graduationTargetPct,
+  enduranceBars,
   trajectories,
   assumptions,
 } = useSideFireViewModel();
@@ -71,22 +73,63 @@ const {
       </div>
 
       <div class="section-block">
-        <h2>シナリオ別：最も早い卒業時期</h2>
-        <div class="scenario-grid">
-          <article v-for="card in cards" :key="card.annualIncomeYen" class="scenario-card">
-            <h3>{{ card.title }}</h3>
-            <p class="earliest">{{ card.earliestLabel }}</p>
-            <p class="meta">{{ card.earliestNote }}</p>
-            <hr />
-            <p class="at-fifty">{{ card.atFiftyMain }}</p>
-            <p class="meta">{{ card.atFiftySub }}</p>
-          </article>
-        </div>
+        <h2>資産推移（50歳で卒業した場合）</h2>
+        <SideFireTrajectoryChart :trajectories="trajectories" />
       </div>
 
       <div class="section-block">
-        <h2>資産推移（50歳で卒業した場合）</h2>
-        <SideFireTrajectoryChart :trajectories="trajectories" />
+        <h2>いつ卒業できるか</h2>
+        <div class="bar-chart">
+          <div v-for="bar in graduationBars" :key="bar.title" class="bar-row">
+            <div class="bar-head">
+              <span class="bar-dot" :style="{ background: bar.color }"></span>
+              <span class="bar-name">{{ bar.title }}</span>
+              <span class="bar-value">{{ bar.label }}</span>
+            </div>
+            <div class="bar-track">
+              <div
+                class="bar-fill"
+                :style="{ width: `${bar.pct}%`, background: bar.color }"
+              ></div>
+            </div>
+          </div>
+          <div class="bar-axis">
+            <span style="left: 0">45歳</span>
+            <span class="axis-target" :style="{ left: `${graduationTargetPct}%` }">50歳</span>
+            <span style="left: 50%">55歳</span>
+            <span style="left: 75%">60歳</span>
+            <span style="left: 100%">65歳</span>
+          </div>
+        </div>
+        <p class="meta">バーが短いほど早く卒業できます。目標は50歳です。</p>
+      </div>
+
+      <div class="section-block">
+        <h2>50歳で卒業したら、何歳まで持つか</h2>
+        <div class="bar-chart">
+          <div v-for="bar in enduranceBars" :key="bar.title" class="bar-row">
+            <div class="bar-head">
+              <span class="bar-dot" :style="{ background: bar.color }"></span>
+              <span class="bar-name">{{ bar.title }}</span>
+              <span class="bar-value">{{ bar.label }}</span>
+            </div>
+            <div class="bar-track">
+              <div
+                class="bar-fill"
+                :style="{ width: `${bar.pct}%`, background: bar.color }"
+              ></div>
+            </div>
+          </div>
+          <div class="bar-axis">
+            <span style="left: 0">50歳</span>
+            <span style="left: 20%">60歳</span>
+            <span style="left: 40%">70歳</span>
+            <span style="left: 60%">80歳</span>
+            <span style="left: 80%">90歳</span>
+            <span style="left: 100%">100歳</span>
+          </div>
+        </div>
+        <p class="meta">バーが右端（100歳）まで届けば、そのシナリオでは資産が持ちます。</p>
       </div>
 
       <div class="section-block">
@@ -130,39 +173,76 @@ const {
   border-color: var(--accent);
 }
 
-.scenario-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 12px;
+.bar-axis {
+  position: relative;
+  height: 16px;
+  margin-top: 2px;
 }
 
-.scenario-card {
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 12px 14px;
-  background: var(--surface);
+.bar-axis span {
+  position: absolute;
+  transform: translateX(-50%);
+  font-size: 11px;
+  color: var(--muted, #888);
+  white-space: nowrap;
 }
 
-.scenario-card h3 {
-  margin: 0 0 8px;
-  font-size: 14px;
+.bar-axis span:first-child {
+  transform: none;
 }
 
-.scenario-card .earliest {
-  margin: 0;
-  font-size: 18px;
+.bar-axis span:last-child {
+  transform: translateX(-100%);
+}
+
+.bar-axis .axis-target {
   font-weight: 700;
+  color: var(--accent);
 }
 
-.scenario-card .at-fifty {
-  margin: 0;
+.bar-row {
+  margin-bottom: 12px;
+}
+
+.bar-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.bar-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  align-self: center;
+  flex: none;
+}
+
+.bar-name {
+  font-size: 13px;
   font-weight: 600;
 }
 
-.scenario-card hr {
-  border: none;
-  border-top: 1px solid var(--border);
-  margin: 10px 0;
+.bar-value {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.bar-track {
+  height: 14px;
+  border-radius: 7px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+  border-radius: 7px;
+  min-width: 0;
 }
 
 .assumptions th {
