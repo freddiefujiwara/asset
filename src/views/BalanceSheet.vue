@@ -8,6 +8,7 @@ import AssetCategoryCard from "@/components/AssetCategoryCard.vue";
 import AssetTreemap from "@/components/AssetTreemap.vue";
 import PieChart from "@/components/PieChart.vue";
 import GoalProgressChart from "@/components/GoalProgressChart.vue";
+import TrendChart from "@/components/TrendChart.vue";
 import { useFireProgressViewModel } from "@/features/progress/useFireProgressViewModel";
 import { formatSignedYen, formatYen } from "@/domain/format";
 import { formatSignedPercent, signedClass } from "@/domain/signed";
@@ -26,6 +27,7 @@ const {
   categoryCards,
   assetSegments,
   assetComposition,
+  yearlyAssetChange,
   riskAssetsTotal,
   dailyMoves,
   dailyMoveTotal,
@@ -71,6 +73,21 @@ const activeTab = computed(
 const selectTab = (tab) => {
   if (tab.id !== activeTab.value) router.push(tab.path);
 };
+
+// 年ごとの資産増減グラフ（TrendChart）の行と折れ線系列。
+// 棒は純収支（青）と運用損益など（水色）、線は資産の増減そのもの。
+const YEAR_CHANGE_LINE_SERIES = [
+  { key: "delta", label: "資産の増減", color: "#f97316" },
+];
+const yearlyChangeRows = computed(() =>
+  yearlyAssetChange.value.map((row) => ({
+    key: row.year,
+    label: row.year,
+    barPrimary: row.net,
+    barSecondary: row.market,
+    lines: { delta: row.delta },
+  })),
+);
 
 // ページ内ジャンプはブラウザのアンカー移動に任せず、要素へ直接スクロールする。
 // アンカー任せだと、ルーターのスクロール処理に打ち消されて先頭へ戻ることがある。
@@ -319,6 +336,22 @@ const scrollToId = (id) => {
         実績（総資産）は Money Forward の資産推移と月次スナップショット、実績（純資産）は月次スナップショットです。
         見込みは現在の前提でのシミュレーションです。
         完全FIRE・サイドFIREの必要資産ラインは、現在の前提で計算した必要資産（固定）です。
+      </p>
+    </section>
+
+    <section v-if="yearlyChangeRows.length" class="table-wrap">
+      <h2 class="section-title">年ごとの資産増減</h2>
+      <TrendChart
+        :rows="yearlyChangeRows"
+        :line-series="YEAR_CHANGE_LINE_SERIES"
+        bar-primary-label="純収支"
+        bar-secondary-label="運用損益など"
+        :step="5000000"
+        aria-label="年ごとの資産増減（純収支と運用損益など）グラフ"
+      />
+      <p class="meta">
+        資産の増減は Money Forward の資産推移による年末時点（当年は最新時点）の総資産の前年との差です。
+        純収支は入出金（振替を除く）の年合計、運用損益などはその差分です。
       </p>
     </section>
     </template>

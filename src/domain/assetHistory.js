@@ -97,3 +97,65 @@ export function buildMonthlyAssetComposition(points) {
       ),
     }));
 }
+
+const MONTH_PATTERN = /^\d{4}-\d{2}$/;
+
+/**
+ * 年ごとの資産増減を、純収支（貯蓄分）と運用損益など（差分）に分解する。
+ * 資産の増減は bs-history の年末時点（当年は最新時点）の総資産の前年差。
+ * 純収支は cashFlowMonthly の年合計（収入 − 固定費 − 変動費 − 特別支出。
+ * 月次集計は振替を含まない）。運用損益などは増減 − 純収支。
+ * 前年の年末残高が無い年（データの初年）は増減が出せないため含めない。
+ * その年の月次集計が無い場合は net / market を null にする。
+ * @param {{ date: string, total: number }[]} points buildAssetHistory の出力
+ * @param {{ month: string, income: number, fixed: number, variable: number, special: number }[]} monthly
+ * @returns {{ year: string, endDate: string, yearEndTotal: number, delta: number, net: number|null, market: number|null }[]}
+ */
+export function buildYearlyAssetChange(points, monthly) {
+  const yearEnd = new Map();
+  for (const point of Array.isArray(points) ? points : []) {
+    const date = typeof point?.date === "string" ? point.date : "";
+    if (!DATE_PATTERN.test(date)) {
+      continue;
+    }
+    const year = date.slice(0, 4);
+    const current = yearEnd.get(year);
+    if (!current || date > current.date) {
+      yearEnd.set(year, { date, total: toNumber(point?.total) });
+    }
+  }
+
+  const netByYear = new Map();
+  for (const entry of Array.isArray(monthly) ? monthly : []) {
+    const month = typeof entry?.month === "string" ? entry.month : "";
+    if (!MONTH_PATTERN.test(month)) {
+      continue;
+    }
+    const year = month.slice(0, 4);
+    const net =
+      toNumber(entry?.income) -
+      toNumber(entry?.fixed) -
+      toNumber(entry?.variable) -
+      toNumber(entry?.special);
+    netByYear.set(year, (netByYear.get(year) ?? 0) + net);
+  }
+
+  const years = [...yearEnd.keys()].sort();
+  const result = [];
+  for (let i = 1; i < years.length; i += 1) {
+    const year = years[i];
+    const current = yearEnd.get(year);
+    const previous = yearEnd.get(years[i - 1]);
+    const delta = current.total - previous.total;
+    const net = netByYear.has(year) ? netByYear.get(year) : null;
+    result.push({
+      year,
+      endDate: current.date,
+      yearEndTotal: current.total,
+      delta,
+      net,
+      market: net == null ? null : delta - net,
+    });
+  }
+  return result;
+}
