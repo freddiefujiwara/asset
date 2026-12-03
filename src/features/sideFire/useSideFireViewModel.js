@@ -111,6 +111,12 @@ export function useSideFireViewModel() {
           : "なし",
       },
       {
+        label: "娘の独立後の生活費",
+        value: value.daughterIndependenceMonthKey
+          ? `独立後は食費・通信費・衣服美容・日用品が3人分から2人分へ（2/3）になり、月 ${formatYen(value.independenceLivingReductionMonthlyYen)} 減る`
+          : "なし",
+      },
+      {
         label: "年金",
         value: "卒業後・60歳から受給（現行の年金計算を流用。妻の基礎年金は本人が62歳の時点から上乗せ）",
       },

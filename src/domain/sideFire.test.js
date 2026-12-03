@@ -357,6 +357,27 @@ describe("safety assumptions (inflation, margin, tax, post-FIRE extras, lump sum
     expect(result.depletedMonthKey).toBe("2030-02");
   });
 
+  it("reduces living costs by a third of the target categories after independence", () => {
+    const inputs = {
+      ...flatInputs,
+      fireAssetsYen: 10000000,
+      totalAssetsYen: 10000000,
+      spendingAnnualYen: 360000,
+      independenceLivingReductionMonthlyYen: 10000,
+      daughterIndependenceMonthKey: "2030-06",
+    };
+    const result = simulateSideFirePlan(inputs, {
+      graduationMonthKey: "2030-01",
+      sideAnnualIncomeYen: 0,
+      annualReturnRate: 0,
+      recordMonthly: true,
+      ...noSafety,
+    });
+    // 独立月（2030-06）までは月3万円、翌月からは月2万円の取り崩し。
+    expect(result.monthly[6].assetsYen).toBe(10000000 - 30000 * 6);
+    expect(result.monthly[7].assetsYen).toBe(10000000 - 30000 * 6 - 20000);
+  });
+
   it("applies returns only to the risk-asset portion", () => {
     const inputs = {
       ...flatInputs,
@@ -476,10 +497,12 @@ describe("buildSideFireInputs", () => {
       cashFlow.push(salaryEntry(key, 140000));
       cashFlow.push({ date: key, amount: -61000, name: "住宅ローン", category: "住宅/ローン返済", isTransfer: false });
       cashFlow.push({ date: key, amount: -100000, name: "学費", category: "教養・教育/学費", isTransfer: false });
+      cashFlow.push({ date: key, amount: -30000, name: "食料品", category: "食費/食料品", isTransfer: false });
     }
     cashFlow.push(salaryEntry("2025-12-05", 140000));
     cashFlow.push({ date: "2025-12-05", amount: -61000, name: "住宅ローン", category: "住宅/ローン返済", isTransfer: false });
     cashFlow.push({ date: "2025-12-05", amount: -100000, name: "学費", category: "教養・教育/学費", isTransfer: false });
+    cashFlow.push({ date: "2025-12-05", amount: -30000, name: "食料品", category: "食費/食料品", isTransfer: false });
     cashFlow.push(salaryEntry("2026-08-10", 100000, { name: "賞与 イオンリテ-ル(カ", category: "収入/一時所得" }));
     // 対象外: 振替、期間外、雇用主の異なる収入、書籍（学費でない教育費）。
     cashFlow.push(salaryEntry("2026-05-05", 999999, { isTransfer: true }));
@@ -513,6 +536,8 @@ describe("buildSideFireInputs", () => {
     expect(inputs.spouseSalaryAnnualYen).toBe(140000 * 12 + 100000);
     expect(inputs.mortgageMonthlyYen).toBe(61000);
     expect(inputs.educationMonthlyYen).toBe(100000);
+    // 食費 月3万円 → 独立後の逓減分はその1/3。
+    expect(inputs.independenceLivingReductionMonthlyYen).toBe(10000);
     expect(inputs.mortgagePayoffMonthKey).toBe("2044-06");
     expect(inputs.daughterIndependenceMonthKey).toBe("2039-04");
     expect(inputs.spouseWorkEndMonthKey).toBe("2027-12");

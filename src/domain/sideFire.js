@@ -39,6 +39,8 @@ export const SPOUSE_SALARY_NAME_PATTERN = "イオンリテ";
 
 const SPENDING_BASIS_YEARS = 3;
 const LOOKBACK_MONTHS = 12;
+// 娘の独立後に2/3へ逓減する生活費カテゴリ（旧エンジンから移植）。
+const INDEPENDENCE_REDUCTION_CATEGORIES = ["食費/", "通信費/", "衣服・美容/", "日用品/"];
 
 // ---- 月キー（"YYYY-MM"）と年齢のヘルパー ----
 
@@ -109,6 +111,7 @@ function summarizeLookback(cashFlow, startMonthKey) {
     spouseSalaryAnnualYen: 0,
     mortgageMonthlyYen: 0,
     educationMonthlyYen: 0,
+    independenceLivingReductionMonthlyYen: 0,
   };
   if (latestMonthKey === null) return empty;
   const endMonthKey =
@@ -118,6 +121,7 @@ function summarizeLookback(cashFlow, startMonthKey) {
   let spouseSalary = 0;
   let mortgage = 0;
   let education = 0;
+  let independenceTarget = 0;
   for (const entry of entries) {
     if (entry?.isTransfer) continue;
     const key = String(entry?.date ?? "").slice(0, 7);
@@ -135,6 +139,10 @@ function summarizeLookback(cashFlow, startMonthKey) {
     }
     if (amount < 0 && category.startsWith("住宅/ローン返済")) mortgage += -amount;
     if (amount < 0 && category === "教養・教育/学費") education += -amount;
+    // 娘の独立後に3人→2人で減る生活費カテゴリ（旧エンジンの逓減ルール）。
+    if (amount < 0 && INDEPENDENCE_REDUCTION_CATEGORIES.some((prefix) => category.startsWith(prefix))) {
+      independenceTarget += -amount;
+    }
   }
   return {
     windowStartMonthKey,
@@ -142,6 +150,10 @@ function summarizeLookback(cashFlow, startMonthKey) {
     spouseSalaryAnnualYen: spouseSalary,
     mortgageMonthlyYen: Math.round(mortgage / LOOKBACK_MONTHS),
     educationMonthlyYen: Math.round(education / LOOKBACK_MONTHS),
+    // 対象カテゴリは独立後に2/3になるため、減額分は月平均の1/3。
+    independenceLivingReductionMonthlyYen: Math.round(
+      independenceTarget / LOOKBACK_MONTHS / 3,
+    ),
   };
 }
 
@@ -205,6 +217,7 @@ export function buildSideFireInputs({ portfolio, incomeRows, cashFlow, now = new
     spendingBasis: spendingYears.map((row) => ({ year: row.year, amount: row.cashOut })),
     mortgageMonthlyYen: lookback.mortgageMonthlyYen,
     educationMonthlyYen: lookback.educationMonthlyYen,
+    independenceLivingReductionMonthlyYen: lookback.independenceLivingReductionMonthlyYen,
     mortgagePayoffMonthKey: getMilestoneMonthKey("mortgage-payoff"),
     daughterIndependenceMonthKey: getMilestoneMonthKey("daughter-independence"),
     riskAssetsYen,
@@ -255,9 +268,17 @@ function monthlySpendingYen(
   const baseMonthlyYen = inputs.spendingAnnualYen / 12;
   const mortgageMonthlyYen = inputs.mortgageMonthlyYen || 0;
   const educationMonthlyYen = inputs.educationMonthlyYen || 0;
-  const otherMonthlyYen = Math.max(0, baseMonthlyYen - mortgageMonthlyYen - educationMonthlyYen);
   const educationActive = !(
     inputs.daughterIndependenceMonthKey && monthKey > inputs.daughterIndependenceMonthKey
+  );
+  // 独立後は学費が外れ、生活費カテゴリ（食費・通信費・衣服美容・日用品）が
+  // 2/3になる分だけ「その他」が減る。
+  const otherMonthlyYen = Math.max(
+    0,
+    baseMonthlyYen -
+      mortgageMonthlyYen -
+      educationMonthlyYen -
+      (educationActive ? 0 : inputs.independenceLivingReductionMonthlyYen || 0),
   );
   let spendingYen =
     (otherMonthlyYen + (educationActive ? educationMonthlyYen : 0)) *
