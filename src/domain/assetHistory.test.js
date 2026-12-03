@@ -143,8 +143,8 @@ describe("buildYearlyAssetChange", () => {
 
   it("splits each year's asset change into net savings and the rest", () => {
     expect(buildYearlyAssetChange(points, monthly)).toEqual([
-      { year: "2015", endDate: "2015-12-31", yearEndTotal: 2000000, delta: 1000000, net: 600000, market: 400000 },
-      { year: "2016", endDate: "2016-12-31", yearEndTotal: 1700000, delta: -300000, net: 250000, market: -550000 },
+      { year: "2015", endDate: "2015-12-31", yearEndTotal: 2000000, delta: 1000000, net: 600000, market: 400000, deltaRate: null, netRate: null, marketRate: null },
+      { year: "2016", endDate: "2016-12-31", yearEndTotal: 1700000, delta: -300000, net: 250000, market: -550000, deltaRate: -0.15, netRate: 0.125, marketRate: -0.275 },
     ]);
   });
 
@@ -158,7 +158,7 @@ describe("buildYearlyAssetChange", () => {
       [],
     );
     expect(result).toEqual([
-      { year: "2021", endDate: "2021-12-15", yearEndTotal: 120, delta: 20, net: null, market: null },
+      { year: "2021", endDate: "2021-12-15", yearEndTotal: 120, delta: 20, net: null, market: null, deltaRate: null, netRate: null, marketRate: null },
     ]);
   });
 
@@ -172,7 +172,7 @@ describe("buildYearlyAssetChange", () => {
       [],
     );
     expect(result).toEqual([
-      { year: "2021", endDate: "2021-12-31", yearEndTotal: 300, delta: 200, net: null, market: null },
+      { year: "2021", endDate: "2021-12-31", yearEndTotal: 300, delta: 200, net: null, market: null, deltaRate: null, netRate: null, marketRate: null },
     ]);
   });
 
@@ -182,6 +182,36 @@ describe("buildYearlyAssetChange", () => {
       [null, null],
       [null, null],
     ]);
+  });
+
+  it("computes rates against the previous year-end total from the second row on", () => {
+    const result = buildYearlyAssetChange(
+      [
+        { date: "2019-12-31", total: 1000000 },
+        { date: "2020-12-31", total: 2000000 },
+        { date: "2021-12-31", total: 2500000 },
+      ],
+      [{ month: "2021-05", income: 300000, fixed: 0, variable: 0, special: 0 }],
+    );
+    expect(result[0]).toMatchObject({ year: "2020", deltaRate: null, netRate: null, marketRate: null });
+    expect(result[1]).toMatchObject({
+      year: "2021",
+      deltaRate: 0.25,
+      netRate: 0.15,
+      marketRate: 0.1,
+    });
+  });
+
+  it("leaves rates null when the previous year-end total is zero", () => {
+    const result = buildYearlyAssetChange(
+      [
+        { date: "2019-12-31", total: 0 },
+        { date: "2020-12-31", total: 0 },
+        { date: "2021-12-31", total: 500 },
+      ],
+      [],
+    );
+    expect(result[1]).toMatchObject({ year: "2021", deltaRate: null, netRate: null, marketRate: null });
   });
 
   it("skips points with invalid dates and entries with invalid months", () => {
@@ -199,7 +229,7 @@ describe("buildYearlyAssetChange", () => {
       ],
     );
     expect(result).toEqual([
-      { year: "2021", endDate: "2021-12-31", yearEndTotal: 300, delta: 200, net: 200, market: 0 },
+      { year: "2021", endDate: "2021-12-31", yearEndTotal: 300, delta: 200, net: 200, market: 0, deltaRate: null, netRate: null, marketRate: null },
     ]);
   });
 

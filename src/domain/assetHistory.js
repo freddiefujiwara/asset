@@ -107,9 +107,11 @@ const MONTH_PATTERN = /^\d{4}-\d{2}$/;
  * 月次集計は振替を含まない）。運用損益などは増減 − 純収支。
  * 前年の年末残高が無い年（データの初年）は増減が出せないため含めない。
  * その年の月次集計が無い場合は net / market を null にする。
+ * 増減率（deltaRate / netRate / marketRate）は前年末の総資産に対する割合。
+ * 先頭の行は前年末が連携初年度の部分的な残高で率が歪むため null にする。
  * @param {{ date: string, total: number }[]} points buildAssetHistory の出力
  * @param {{ month: string, income: number, fixed: number, variable: number, special: number }[]} monthly
- * @returns {{ year: string, endDate: string, yearEndTotal: number, delta: number, net: number|null, market: number|null }[]}
+ * @returns {{ year: string, endDate: string, yearEndTotal: number, delta: number, net: number|null, market: number|null, deltaRate: number|null, netRate: number|null, marketRate: number|null }[]}
  */
 export function buildYearlyAssetChange(points, monthly) {
   const yearEnd = new Map();
@@ -148,13 +150,20 @@ export function buildYearlyAssetChange(points, monthly) {
     const previous = yearEnd.get(years[i - 1]);
     const delta = current.total - previous.total;
     const net = netByYear.has(year) ? netByYear.get(year) : null;
+    const market = net == null ? null : delta - net;
+    // 先頭の行（i === 1）は前年末がデータ初年の部分的な残高のため、
+    // 率の分母に使うと桁違いに歪む。率なし（null）にする。
+    const rateBase = i > 1 && previous.total !== 0 ? previous.total : null;
     result.push({
       year,
       endDate: current.date,
       yearEndTotal: current.total,
       delta,
       net,
-      market: net == null ? null : delta - net,
+      market,
+      deltaRate: rateBase == null ? null : delta / rateBase,
+      netRate: rateBase == null || net == null ? null : net / rateBase,
+      marketRate: rateBase == null || market == null ? null : market / rateBase,
     });
   }
   return result;
