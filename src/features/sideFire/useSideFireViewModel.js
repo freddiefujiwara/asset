@@ -6,9 +6,11 @@ import {
   DEFAULT_SPENDING_SAFETY_MARGIN_RATE,
   INFLATION_RATE_OPTIONS,
   RETURN_RATE_OPTIONS,
+  SIDE_FIRE_SCENARIO_INCOMES_YEN,
   SPENDING_SAFETY_MARGIN_OPTIONS,
   buildSideFireScenarios,
 } from "@/domain/sideFire";
+import { getSideFireAnnualIncomeYen } from "@/domain/familyConfig";
 
 const monthLabel = (monthKey) => {
   if (!monthKey) return "—";
@@ -36,9 +38,28 @@ export function useSideFireViewModel() {
           annualReturnRate: annualReturnRate.value,
           inflationRate: inflationRate.value,
           spendingSafetyMarginRate: spendingSafetyMarginRate.value,
+          recordYearlyFlow: true,
         })
       : [],
   );
+
+  // 年ごとの収支グラフ・表で表示するシナリオ（既定は家族設定のサイド収入）。
+  const flowIncomeSelection = ref(null);
+  const selectedFlowIncomeYen = computed(() => {
+    const preferred = flowIncomeSelection.value ?? getSideFireAnnualIncomeYen();
+    return SIDE_FIRE_SCENARIO_INCOMES_YEN.includes(preferred)
+      ? preferred
+      : SIDE_FIRE_SCENARIO_INCOMES_YEN[SIDE_FIRE_SCENARIO_INCOMES_YEN.length - 1];
+  });
+  const selectFlowIncome = (yen) => {
+    flowIncomeSelection.value = yen;
+  };
+  const selectedYearlyFlow = computed(() => {
+    const scenario = scenarios.value.find(
+      (entry) => entry.annualIncomeYen === selectedFlowIncomeYen.value,
+    );
+    return scenario?.yearlyFlow ?? [];
+  });
 
   const cards = computed(() =>
     scenarios.value.map((scenario) => {
@@ -215,6 +236,10 @@ export function useSideFireViewModel() {
     graduationTargetPct: GRADUATION_TARGET_PCT,
     enduranceBars,
     trajectories,
+    flowIncomeOptions: SIDE_FIRE_SCENARIO_INCOMES_YEN,
+    selectedFlowIncomeYen,
+    selectFlowIncome,
+    selectedYearlyFlow,
     assumptions,
   };
 }

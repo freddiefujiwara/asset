@@ -1,4 +1,5 @@
 <script setup>
+import SideFireFlowChart from "@/components/SideFireFlowChart.vue";
 import SideFireTrajectoryChart from "@/components/SideFireTrajectoryChart.vue";
 import { useSideFireViewModel } from "@/features/sideFire/useSideFireViewModel";
 
@@ -16,8 +17,14 @@ const {
   graduationTargetPct,
   enduranceBars,
   trajectories,
+  flowIncomeOptions,
+  selectedFlowIncomeYen,
+  selectFlowIncome,
+  selectedYearlyFlow,
   assumptions,
 } = useSideFireViewModel();
+
+const manYen = (yen) => Math.round((yen || 0) / 10000).toLocaleString("ja-JP");
 </script>
 
 <template>
@@ -70,6 +77,68 @@ const {
             +{{ (rate * 100).toFixed(0) }}%
           </button>
         </div>
+      </div>
+
+      <div class="section-block">
+        <h2>年ごとの収支（50歳で卒業した場合）</h2>
+        <div class="rate-switch" role="group" aria-label="収支を表示するサイド収入の切り替え">
+          <button
+            v-for="yen in flowIncomeOptions"
+            :key="yen"
+            type="button"
+            :class="{ active: selectedFlowIncomeYen === yen }"
+            @click="selectFlowIncome(yen)"
+          >
+            年{{ yen / 10000 }}万円
+          </button>
+        </div>
+        <SideFireFlowChart :flow="selectedYearlyFlow" />
+        <p class="meta">
+          上向きが入ってくるお金、下向きが出ていくお金です。不足する年は「取り崩し」が、
+          余る年は「積立」が入り、毎年つり合います。固定費は住宅ローンとFIRE後の追加支出、
+          特別はFIRE初年度の追加支出です。
+        </p>
+        <div class="flow-table-wrap">
+          <table class="flow-table">
+            <thead>
+              <tr>
+                <th>年齢</th>
+                <th>給与（本人）</th>
+                <th>給与（妻）</th>
+                <th>サイド</th>
+                <th>年金</th>
+                <th>取り崩し</th>
+                <th>固定費</th>
+                <th>変動費</th>
+                <th>特別</th>
+                <th>税金</th>
+                <th>積立</th>
+                <th>年末資産</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="row in selectedYearlyFlow"
+                :key="row.age"
+                :class="{ 'graduation-row': row.age === 50 }"
+              >
+                <th>{{ row.age }}歳</th>
+                <td>{{ manYen(row.userSalary) }}</td>
+                <td>{{ manYen(row.spouseSalary) }}</td>
+                <td>{{ manYen(row.side) }}</td>
+                <td>{{ manYen(row.pension) }}</td>
+                <td>{{ manYen(row.withdrawal) }}</td>
+                <td>{{ manYen(row.fixed) }}</td>
+                <td>{{ manYen(row.living) }}</td>
+                <td>{{ manYen(row.special) }}</td>
+                <td>{{ manYen(row.tax) }}</td>
+                <td>{{ manYen(row.surplus) }}</td>
+                <td>{{ manYen(row.assetsYen) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="meta">単位は万円です。太字は卒業する50歳の年です。</p>
       </div>
 
       <div class="section-block">
@@ -243,6 +312,42 @@ const {
   height: 100%;
   border-radius: 7px;
   min-width: 0;
+}
+
+.flow-table-wrap {
+  overflow-x: auto;
+  margin-top: 12px;
+}
+
+.flow-table {
+  border-collapse: collapse;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.flow-table th,
+.flow-table td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+}
+
+.flow-table thead th {
+  text-align: right;
+  color: var(--muted, #888);
+  font-weight: 600;
+}
+
+.flow-table tbody th {
+  text-align: left;
+  position: sticky;
+  left: 0;
+  background: var(--bg);
+}
+
+.flow-table .graduation-row th,
+.flow-table .graduation-row td {
+  font-weight: 700;
 }
 
 .assumptions th {
