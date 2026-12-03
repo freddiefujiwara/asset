@@ -81,15 +81,15 @@ function buildSmallPortfolio() {
 }
 
 function buildRichPortfolio() {
-  // 新エンジン（物価上昇・安全余裕込み）では、サイドFIREは到達可能な
-  // 水準だが完全FIREはまだ先になる規模（200M）。
+  // 新エンジン（物価上昇・安全余裕・独立後の生活費逓減込み）では、
+  // サイドFIREは到達可能な水準だが完全FIREはまだ先になる規模（140M）。
   return {
     ...buildPortfolio(),
-    totals: { assetsYen: 200000000, liabilitiesYen: 0, netWorthYen: 200000000 },
+    totals: { assetsYen: 140000000, liabilitiesYen: 0, netWorthYen: 140000000 },
     holdings: {
       cashLike: [{ "名称": "銀行預金", "残高": 50000000 }],
       stocks: [],
-      funds: [{ "名称": "投信A", "評価額": 150000000 }],
+      funds: [{ "名称": "投信A", "評価額": 90000000 }],
       pensions: [],
       points: [],
       liabilitiesDetail: [],
