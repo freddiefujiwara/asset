@@ -19,7 +19,10 @@ import {
 } from "@/domain/holdings";
 import { useInitialHashRestore } from "@/composables/useInitialHashRestore";
 import { buildAssetSegments } from "@/domain/assetSummary";
-import { buildMonthlyAssetComposition } from "@/domain/assetHistory";
+import {
+  buildMonthlyAssetComposition,
+  buildYearlyAssetChange,
+} from "@/domain/assetHistory";
 import { buildRegionAllocation } from "@/domain/region";
 
 const KEY_MAP = {
@@ -141,6 +144,13 @@ export function useBalanceSheetViewModel() {
   const assetComposition = computed(() =>
     buildMonthlyAssetComposition(data.value?.bsHistory ?? []),
   );
+  // 年ごとの資産増減（純収支と運用損益などへの分解）。
+  const yearlyAssetChange = computed(() =>
+    buildYearlyAssetChange(
+      data.value?.bsHistory ?? [],
+      data.value?.cashFlowMonthly ?? [],
+    ),
+  );
   const dailyMoves = computed(() => summary.value.dailyMoves);
   const dailyMoveTotal = computed(() => summary.value.dailyMoveTotal);
   const dailyMoveClass = computed(() => signedClass(dailyMoveTotal.value));
@@ -222,6 +232,7 @@ export function useBalanceSheetViewModel() {
     categoryCards,
     assetSegments,
     assetComposition,
+    yearlyAssetChange,
     riskAssetsTotal,
     dailyMoves,
     dailyMoveTotal,

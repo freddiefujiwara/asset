@@ -3,6 +3,7 @@ import {
   ASSET_COMPOSITION_CATEGORIES,
   buildAssetHistory,
   buildMonthlyAssetComposition,
+  buildYearlyAssetChange,
 } from "./assetHistory";
 
 describe("buildAssetHistory", () => {
@@ -124,5 +125,87 @@ describe("buildMonthlyAssetComposition", () => {
       "暗号資産",
       "ポイント",
     ]);
+  });
+});
+
+describe("buildYearlyAssetChange", () => {
+  const points = [
+    { date: "2014-12-31", total: 1000000 },
+    { date: "2015-06-30", total: 1500000 },
+    { date: "2015-12-31", total: 2000000 },
+    { date: "2016-12-31", total: 1700000 },
+  ];
+  const monthly = [
+    { month: "2015-01", income: 500000, fixed: 100000, variable: 50000, special: 0 },
+    { month: "2015-02", income: 500000, fixed: 100000, variable: 50000, special: 100000 },
+    { month: "2016-03", income: 400000, fixed: 100000, variable: 50000, special: 0 },
+  ];
+
+  it("splits each year's asset change into net savings and the rest", () => {
+    expect(buildYearlyAssetChange(points, monthly)).toEqual([
+      { year: "2015", endDate: "2015-12-31", yearEndTotal: 2000000, delta: 1000000, net: 600000, market: 400000 },
+      { year: "2016", endDate: "2016-12-31", yearEndTotal: 1700000, delta: -300000, net: 250000, market: -550000 },
+    ]);
+  });
+
+  it("uses the latest point of the year as the year-end value", () => {
+    const result = buildYearlyAssetChange(
+      [
+        { date: "2020-12-31", total: 100 },
+        { date: "2021-03-01", total: 130 },
+        { date: "2021-12-15", total: 120 },
+      ],
+      [],
+    );
+    expect(result).toEqual([
+      { year: "2021", endDate: "2021-12-15", yearEndTotal: 120, delta: 20, net: null, market: null },
+    ]);
+  });
+
+  it("keeps the latest date of the year even when points are unordered", () => {
+    const result = buildYearlyAssetChange(
+      [
+        { date: "2020-12-31", total: 100 },
+        { date: "2021-12-31", total: 300 },
+        { date: "2021-06-30", total: 999 },
+      ],
+      [],
+    );
+    expect(result).toEqual([
+      { year: "2021", endDate: "2021-12-31", yearEndTotal: 300, delta: 200, net: null, market: null },
+    ]);
+  });
+
+  it("returns net and market as null when the year has no monthly aggregates", () => {
+    const result = buildYearlyAssetChange(points, []);
+    expect(result.map((row) => [row.net, row.market])).toEqual([
+      [null, null],
+      [null, null],
+    ]);
+  });
+
+  it("skips points with invalid dates and entries with invalid months", () => {
+    const result = buildYearlyAssetChange(
+      [
+        { date: "2020/12/31", total: 100 },
+        null,
+        { date: "2020-12-31", total: 100 },
+        { date: "2021-12-31", total: 300 },
+      ],
+      [
+        { month: "2021/01", income: 999, fixed: 0, variable: 0, special: 0 },
+        null,
+        { month: "2021-01", income: 250, fixed: 30, variable: 20, special: 0 },
+      ],
+    );
+    expect(result).toEqual([
+      { year: "2021", endDate: "2021-12-31", yearEndTotal: 300, delta: 200, net: 200, market: 0 },
+    ]);
+  });
+
+  it("returns an empty array for non-array inputs", () => {
+    expect(buildYearlyAssetChange(null, null)).toEqual([]);
+    expect(buildYearlyAssetChange(undefined, "monthly")).toEqual([]);
+    expect(buildYearlyAssetChange([], [])).toEqual([]);
   });
 });
