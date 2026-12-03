@@ -8,7 +8,7 @@ import AssetCategoryCard from "@/components/AssetCategoryCard.vue";
 import AssetTreemap from "@/components/AssetTreemap.vue";
 import PieChart from "@/components/PieChart.vue";
 import GoalProgressChart from "@/components/GoalProgressChart.vue";
-import TrendChart from "@/components/TrendChart.vue";
+import YearlyAssetChangeChart from "@/components/YearlyAssetChangeChart.vue";
 import { useFireProgressViewModel } from "@/features/progress/useFireProgressViewModel";
 import { formatSignedYen, formatYen } from "@/domain/format";
 import { formatSignedPercent, signedClass } from "@/domain/signed";
@@ -74,18 +74,17 @@ const selectTab = (tab) => {
   if (tab.id !== activeTab.value) router.push(tab.path);
 };
 
-// 年ごとの資産増減グラフ（TrendChart）の行と折れ線系列。
-// 棒は純収支（青）と運用損益など（水色）、線は資産の増減そのもの。
-const YEAR_CHANGE_LINE_SERIES = [
-  { key: "delta", label: "資産の増減", color: "#f97316" },
-];
+// 年ごとの資産増減グラフの行（棒＝金額、線＝前年末総資産に対する増減率）。
 const yearlyChangeRows = computed(() =>
   yearlyAssetChange.value.map((row) => ({
     key: row.year,
     label: row.year,
-    barPrimary: row.net,
-    barSecondary: row.market,
-    lines: { delta: row.delta },
+    net: row.net,
+    market: row.market,
+    delta: row.delta,
+    netRate: row.netRate,
+    marketRate: row.marketRate,
+    deltaRate: row.deltaRate,
   })),
 );
 
@@ -341,17 +340,15 @@ const scrollToId = (id) => {
 
     <section v-if="yearlyChangeRows.length" class="table-wrap">
       <h2 class="section-title">年ごとの資産増減</h2>
-      <TrendChart
+      <YearlyAssetChangeChart
         :rows="yearlyChangeRows"
-        :line-series="YEAR_CHANGE_LINE_SERIES"
-        bar-primary-label="純収支"
-        bar-secondary-label="運用損益など"
         :step="5000000"
-        aria-label="年ごとの資産増減（純収支と運用損益など）グラフ"
+        aria-label="年ごとの資産増減（純収支・運用損益など・資産の増減と、それぞれの増減率）グラフ"
       />
       <p class="meta">
         資産の増減は Money Forward の資産推移による年末時点（当年は最新時点）の総資産の前年との差です。
         純収支は入出金（振替を除く）の年合計、運用損益などはその差分です。
+        折れ線の増減率は前年末の総資産に対する割合で、右軸で読みます（最初の年は前年末が連携初年度の部分的な残高のため率を表示しません）。
       </p>
     </section>
     </template>
