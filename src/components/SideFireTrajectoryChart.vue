@@ -16,7 +16,7 @@ const PADDING = { top: 16, right: 16, bottom: 28, left: 64 };
 const INNER_WIDTH = WIDTH - PADDING.left - PADDING.right;
 const INNER_HEIGHT = HEIGHT - PADDING.top - PADDING.bottom;
 
-const COLORS = ["#8b5cf6", "#3b82f6", "#f59e0b", "#ef4444"];
+const COLORS = ["#8b5cf6", "#3b82f6", "#10b981", "#f59e0b", "#ef4444"];
 
 const hasData = computed(() => props.trajectories.some((t) => t.yearly.length > 0));
 

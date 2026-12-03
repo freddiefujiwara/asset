@@ -1,250 +1,63 @@
 import { describe, expect, it } from "vitest";
-import {
-  getProgressMilestones,
-  getSideFireAnnualIncomeYen,
-  getUniversityFundYen,
-} from "./familyConfig";
+import { getUniversityFundYen } from "./familyConfig";
 import {
   ASSET_GOAL_YEN,
   ageAtSnapshotMonth,
   buildAssetGoals,
   buildFireProgress,
   buildGoalChartData,
-  buildSideFireScenarios,
-  buildSideFireTrajectories,
-  buildSideFireAnnualSimulations,
   buildProjectionTrend,
   computeFireTargetAssetsYen,
   projectLiabilitiesYen,
   selectProgressFocus,
 } from "./progress";
 
-// サイドFIREにも完全FIREにもまだ届いていない水準のフィクスチャ
+// 1980-01-01 生まれ、2030-01（50歳）開始の前提。テスト用の架空の数値。
+const baseInputs = {
+  startMonthKey: "2030-01",
+  userBirthDate: "1980-01-01",
+  totalAssetsYen: 59000000,
+  fireAssetsYen: 50000000,
+  userSalaryAnnualYen: 12000000,
+  spouseSalaryAnnualYen: 1200000,
+  spouseWorkEndMonthKey: "2027-12",
+  spendingAnnualYen: 6000000,
+  spendingBasis: [],
+  mortgageMonthlyYen: 60000,
+  educationMonthlyYen: 100000,
+  mortgagePayoffMonthKey: "2044-06",
+  daughterIndependenceMonthKey: "2039-04",
+};
+
 const portfolio = {
-  totals: { assetsYen: 40000000, liabilitiesYen: 11510887, netWorthYen: 28489113 },
-  holdings: {
-    cashLike: [{ "名称": "銀行預金", "残高": 5000000 }],
-    stocks: [{ "名称": "株式A", "評価額": 2000000 }],
-    funds: [{ "名称": "投信A", "評価額": 25000000 }],
-    pensions: [{ "名称": "確定拠出年金", "現在価値": 1000000 }],
-    points: [],
-    liabilitiesDetail: [],
-  },
+  totals: { assetsYen: 59000000, liabilitiesYen: 11500000, netWorthYen: 47500000 },
 };
 
-// FIRE計算画面の既定値と同じ前提（2026-11-10時点の実数ベース）
-const baseParams = {
-  annualReturnRate: 0.05,
-  monthlyExpense: 483688,
-  monthlyIncome: 1071000,
-  currentAge: 47,
-  includeInflation: true,
-  inflationRate: 0.02,
-  includeTax: true,
-  taxRate: 0.20315,
-  withdrawalRate: 0.04,
-  mortgageMonthlyPayment: 61089,
-  mortgagePayoffDate: "2044-06",
-  postFireExtraExpense: 60000,
-  postFireFirstYearExtraExpense: 1930000,
-  retirementLumpSumAtFire: 5000000,
-  includePension: true,
-  monthlyInvestment: 400000,
-  expenseBreakdown: null,
-};
+// 進捗の仕組み自体を検証するテストでは、安全策（物価上昇・支出の安全余裕）を
+// 切って単純な計算にする。安全策の効きは sideFire.test.js で検証する。
+const NO_SAFETY = { inflationRate: 0, spendingSafetyMarginRate: 0 };
 
-describe("computeFireTargetAssetsYen", () => {
-  it("subtracts the university fund from total assets", () => {
-    expect(computeFireTargetAssetsYen(portfolio)).toBe(40000000 - getUniversityFundYen());
-    expect(getUniversityFundYen()).toBe(9000000);
+describe("selectProgressFocus", () => {
+  it("promotes the full FIRE once the side FIRE is achieved", () => {
+    expect(
+      selectProgressFocus({
+        side: { alreadyReached: true },
+        full: { alreadyReached: false },
+      }),
+    ).toMatchObject({ focus: "full", primaryKind: "full", secondaryKind: "side" });
   });
 
-  it("never goes negative and tolerates missing portfolio", () => {
-    expect(computeFireTargetAssetsYen({ totals: { assetsYen: 100 } })).toBe(0);
-    expect(computeFireTargetAssetsYen(null)).toBe(0);
-  });
-});
-
-describe("buildSideFireScenarios", () => {
-  it("computes a run per income and matches buildFireProgress for the same income", () => {
-    const scenarios = buildSideFireScenarios({
-      portfolio,
-      baseParams,
-      annualIncomesYen: [3600000, 3000000, 2000000, 1000000],
-    });
-    expect(scenarios).toHaveLength(4);
-    expect(scenarios.map((s) => s.annualIncomeYen)).toEqual([3600000, 3000000, 2000000, 1000000]);
-    const progress = buildFireProgress({ portfolio, baseParams });
-    expect(scenarios[0].run).toEqual(progress.side);
-    // 収入が少ないほど到達は遅れる（到達月が増えるか、未到達になる）
-    const months = scenarios.map((s) => s.run.monthsToReach ?? Number.POSITIVE_INFINITY);
-    expect(months[1]).toBeGreaterThanOrEqual(months[0]);
-    expect(months[2]).toBeGreaterThanOrEqual(months[1]);
-    expect(months[3]).toBeGreaterThanOrEqual(months[2]);
+  it("reports both when both are achieved", () => {
+    expect(
+      selectProgressFocus({
+        side: { alreadyReached: true },
+        full: { alreadyReached: true },
+      }),
+    ).toMatchObject({ focus: "both", primaryKind: null });
   });
 
-  it("returns an empty list for no incomes", () => {
-    expect(buildSideFireScenarios({ portfolio, baseParams })).toEqual([]);
-  });
-});
-
-describe("buildSideFireTrajectories", () => {
-  it("returns a yearly trajectory per income, richer incomes ending higher", () => {
-    const trajectories = buildSideFireTrajectories({
-      portfolio,
-      baseParams,
-      annualIncomesYen: [4000000, 1000000],
-    });
-    expect(trajectories).toHaveLength(2);
-    expect(trajectories[0].annualIncomeYen).toBe(4000000);
-    expect(trajectories[0].yearly.length).toBeGreaterThan(40);
-    expect(trajectories[0].yearly[0].age).toBe(47);
-    // この水準の資産では両シナリオとも100歳前に尽きるため、
-    // 尽きる年齢と途中（60歳）時点の資産で収入差を比べる。
-    const at60 = (t) => t.yearly.find((p) => p.age === 60)?.assetsYen ?? 0;
-    expect(at60(trajectories[0])).toBeGreaterThan(at60(trajectories[1]));
-    expect(trajectories[0].depletedAge ?? 101).toBeGreaterThan(
-      trajectories[1].depletedAge ?? 101,
-    );
-  });
-
-  it("reports the age when assets run out for a small portfolio", () => {
-    const smallPortfolio = {
-      totals: { assetsYen: 12000000, liabilitiesYen: 0, netWorthYen: 12000000 },
-      holdings: { cashLike: [], stocks: [], funds: [], pensions: [], points: [], liabilitiesDetail: [] },
-    };
-    const [trajectory] = buildSideFireTrajectories({
-      portfolio: smallPortfolio,
-      baseParams,
-      annualIncomesYen: [1000000],
-    });
-    expect(trajectory.depletedAge).not.toBeNull();
-    expect(trajectory.depletedAge).toBeGreaterThan(47);
-  });
-
-  it("returns an empty list for no incomes", () => {
-    expect(buildSideFireTrajectories({ portfolio, baseParams })).toEqual([]);
-  });
-
-  it("tolerates baseParams without postFireExtraExpense", () => {
-    const { postFireExtraExpense, ...rest } = baseParams;
-    const [trajectory] = buildSideFireTrajectories({
-      portfolio,
-      baseParams: rest,
-      annualIncomesYen: [3000000],
-    });
-    expect(trajectory.yearly.length).toBeGreaterThan(0);
-  });
-
-  it("returns an empty trajectory when the simulation period is empty", () => {
-    const [trajectory] = buildSideFireTrajectories({
-      portfolio,
-      baseParams: { ...baseParams, currentAge: 101 },
-      annualIncomesYen: [3000000],
-    });
-    expect(trajectory.yearly).toEqual([]);
-    expect(trajectory.depletedAge).toBeNull();
-    expect(trajectory.finalAssetsYen).toBe(0);
-  });
-});
-
-describe("buildSideFireAnnualSimulations", () => {
-  const simulationParams = { ...baseParams, initialAssets: 40000000, riskAssets: 27000000 };
-
-  it("returns a switch age per income, richer incomes switching no later", () => {
-    const simulations = buildSideFireAnnualSimulations({
-      simulationParams,
-      annualIncomesYen: [4000000, 1000000],
-    });
-    expect(simulations).toHaveLength(2);
-    expect(simulations[0].annualIncomeYen).toBe(4000000);
-    expect(simulations[0].annualData.length).toBeGreaterThan(40);
-    expect(simulations[0].annualData[0].age).toBe(47);
-    expect(simulations[0].annualData[0]).toHaveProperty("expenses");
-    expect(simulations[0].annualData[0]).toHaveProperty("assets");
-    expect(simulations[0].switchAge).not.toBeNull();
-    expect(simulations[0].switchAge).toBeGreaterThanOrEqual(47);
-    if (simulations[1].switchAge != null) {
-      expect(simulations[0].switchAge).toBeLessThanOrEqual(simulations[1].switchAge);
-    }
-    // 切り替え年齢の年に、実際にFIRE状態へ入っていること。
-    const switchRow = simulations[0].annualData.find((row) => row.age === simulations[0].switchAge);
-    expect(switchRow.fireMonthInYear).not.toBeNull();
-  });
-
-  it("reports a null switch age when the income never makes it to age 100", () => {
-    const poorParams = { ...simulationParams, initialAssets: 1000000, riskAssets: 500000, monthlyIncome: 0 };
-    const [simulation] = buildSideFireAnnualSimulations({
-      simulationParams: poorParams,
-      annualIncomesYen: [1000000],
-    });
-    expect(simulation.switchAge).toBeNull();
-    expect(simulation.annualData.length).toBeGreaterThan(0);
-  });
-
-  it("tolerates simulationParams without postFireExtraExpense", () => {
-    const { postFireExtraExpense, ...rest } = simulationParams;
-    const [simulation] = buildSideFireAnnualSimulations({
-      simulationParams: rest,
-      annualIncomesYen: [3000000],
-    });
-    expect(simulation.annualData.length).toBeGreaterThan(0);
-  });
-
-  it("returns an empty list for no incomes", () => {
-    expect(buildSideFireAnnualSimulations({ simulationParams })).toEqual([]);
-  });
-});
-
-describe("buildFireProgress", () => {
-  const progress = buildFireProgress({ portfolio, baseParams });
-
-  it("exposes the target assets and side FIRE assumptions", () => {
-    expect(progress.totalAssetsYen).toBe(40000000);
-    expect(progress.fireTargetAssetsYen).toBe(31000000);
-    expect(progress.sideFireAnnualIncomeYen).toBe(getSideFireAnnualIncomeYen());
-    expect(getSideFireAnnualIncomeYen()).toBe(3600000);
-  });
-
-  it("reaches side FIRE earlier and with less required assets than full FIRE", () => {
-    expect(progress.side.reached).toBe(true);
-    expect(progress.full.reached).toBe(true);
-    expect(progress.side.monthsToReach).toBeLessThan(progress.full.monthsToReach);
-    expect(progress.side.requiredAssetsYen).toBeLessThan(progress.full.requiredAssetsYen);
-  });
-
-  it("treats an immediately reachable side FIRE as 100% with no gap", () => {
-    const richPortfolio = {
-      totals: { assetsYen: 200000000, liabilitiesYen: 0, netWorthYen: 200000000 },
-      holdings: {
-        cashLike: [{ "名称": "銀行預金", "残高": 50000000 }],
-        stocks: [],
-        funds: [{ "名称": "投信A", "評価額": 150000000 }],
-        pensions: [],
-        points: [],
-        liabilitiesDetail: [],
-      },
-    };
-    const rich = buildFireProgress({ portfolio: richPortfolio, baseParams });
-    expect(rich.side.alreadyReached).toBe(true);
-    expect(rich.side.monthsToReach).toBe(0);
-    expect(rich.side.progressRate).toBe(1);
-    expect(rich.side.gapYen).toBe(0);
-    expect(rich.side.requiredAssetsYen).toBe(rich.fireTargetAssetsYen);
-  });
-
-  it("computes progress rate and gap against the required assets", () => {
-    expect(progress.side.progressRate).toBeCloseTo(
-      progress.fireTargetAssetsYen / progress.side.requiredAssetsYen,
-    );
-    expect(progress.side.gapYen).toBe(progress.side.requiredAssetsYen - progress.fireTargetAssetsYen);
-    expect(progress.side.progressRate).toBeGreaterThan(0);
-    expect(progress.side.progressRate).toBeLessThan(1);
-  });
-
-  it("keeps side FIRE as the focus while it is not yet reached", () => {
-    expect(progress.side.alreadyReached).toBe(false);
-    expect(progress.focus).toEqual({
+  it("defaults to the side FIRE", () => {
+    expect(selectProgressFocus({})).toMatchObject({
       focus: "side",
       primaryKind: "side",
       secondaryKind: "full",
@@ -252,512 +65,340 @@ describe("buildFireProgress", () => {
       fullAchieved: false,
     });
   });
+});
 
-  it("promotes full FIRE once side FIRE is at a reachable level", () => {
-    // 2026-11-10時点の実数ベース。サイドFIREは到達可能な水準、
-    // 完全FIREはまだ先という水準。
-    const currentPortfolio = {
-      totals: { assetsYen: 78139712, liabilitiesYen: 11510887, netWorthYen: 66628825 },
-      holdings: {
-        cashLike: [{ "名称": "銀行預金", "残高": 7502164 }],
-        stocks: [{ "名称": "株式A", "評価額": 17538769 }],
-        funds: [{ "名称": "投信A", "評価額": 49569663 }],
-        pensions: [{ "名称": "確定拠出年金", "現在価値": 3457712 }],
-        points: [],
-        liabilitiesDetail: [],
-      },
-    };
-    const current = buildFireProgress({ portfolio: currentPortfolio, baseParams });
-    expect(current.side.alreadyReached).toBe(true);
-    expect(current.full.alreadyReached).toBe(false);
-    expect(current.focus).toEqual({
-      focus: "full",
-      primaryKind: "full",
-      secondaryKind: "side",
-      sideAchieved: true,
-      fullAchieved: false,
+describe("computeFireTargetAssetsYen", () => {
+  it("subtracts the university fund from total assets", () => {
+    expect(computeFireTargetAssetsYen(portfolio, 9000000)).toBe(50000000);
+    expect(computeFireTargetAssetsYen(portfolio)).toBe(59000000 - getUniversityFundYen());
+  });
+
+  it("never goes negative and tolerates a missing portfolio", () => {
+    expect(computeFireTargetAssetsYen(portfolio, 999999999)).toBe(0);
+    expect(computeFireTargetAssetsYen(null, 9000000)).toBe(0);
+  });
+});
+
+describe("buildFireProgress", () => {
+  it("derives side and full runs from the new engine", () => {
+    const progress = buildFireProgress({ inputs: baseInputs, annualReturnRate: 0, ...NO_SAFETY });
+    expect(progress.totalAssetsYen).toBe(59000000);
+    expect(progress.fireTargetAssetsYen).toBe(50000000);
+    expect(progress.universityFundYen).toBe(9000000);
+    expect(progress.sideFireAnnualIncomeYen).toBe(3600000); // ダミー設定の前提額
+    // サイド収入がある分、サイドFIREの方が早く届く。
+    expect(progress.side.reached).toBe(true);
+    expect(progress.full.reached).toBe(true);
+    expect(progress.side.monthsToReach).toBeLessThan(progress.full.monthsToReach);
+    expect(progress.side.requiredAssetsYen).toBeGreaterThan(50000000);
+    expect(progress.side.progressRate).toBeCloseTo(
+      50000000 / progress.side.requiredAssetsYen,
+    );
+    expect(progress.side.gapYen).toBe(progress.side.requiredAssetsYen - 50000000);
+    expect(progress.focus.focus).toBe("side");
+  });
+
+  it("marks both as achieved when graduation is possible right away", () => {
+    const rich = { ...baseInputs, totalAssetsYen: 509000000, fireAssetsYen: 500000000 };
+    const progress = buildFireProgress({ inputs: rich, annualReturnRate: 0 });
+    expect(progress.side).toMatchObject({
+      alreadyReached: true,
+      monthsToReach: 0,
+      requiredAssetsYen: 500000000,
+      progressRate: 1,
+      gapYen: 0,
     });
-    expect(current.fullAssetsYen).toBeGreaterThan(0);
+    expect(progress.full.alreadyReached).toBe(true);
+    expect(progress.focus.focus).toBe("both");
   });
 
-  it("reports both as reached when both are at a reachable level", () => {
-    const richPortfolio = {
-      totals: { assetsYen: 200000000, liabilitiesYen: 0, netWorthYen: 200000000 },
-      holdings: {
-        cashLike: [{ "名称": "銀行預金", "残高": 50000000 }],
-        stocks: [],
-        funds: [{ "名称": "投信A", "評価額": 150000000 }],
-        pensions: [],
-        points: [],
-        liabilitiesDetail: [],
-      },
+  it("reports unreachable runs with nulls", () => {
+    const poor = {
+      ...baseInputs,
+      totalAssetsYen: 0,
+      fireAssetsYen: 0,
+      userSalaryAnnualYen: 3000000,
     };
-    const rich = buildFireProgress({ portfolio: richPortfolio, baseParams });
-    expect(rich.side.alreadyReached).toBe(true);
-    expect(rich.full.alreadyReached).toBe(true);
-    expect(rich.focus.focus).toBe("both");
-    expect(rich.focus.primaryKind).toBeNull();
-    expect(rich.focus.secondaryKind).toBeNull();
-    expect(rich.focus.sideAchieved).toBe(true);
-    expect(rich.focus.fullAchieved).toBe(true);
-  });
-});
-
-describe("selectProgressFocus", () => {
-  const run = (overrides = {}) => ({
-    reached: true,
-    alreadyReached: false,
-    monthsToReach: 12,
-    ...overrides,
-  });
-
-  it("keeps side FIRE primary while side FIRE is unreached", () => {
-    const focus = selectProgressFocus({ side: run(), full: run() });
-    expect(focus.focus).toBe("side");
-    expect(focus.primaryKind).toBe("side");
-    expect(focus.secondaryKind).toBe("full");
-    expect(focus.sideAchieved).toBe(false);
-    expect(focus.fullAchieved).toBe(false);
-  });
-
-  it("treats a side FIRE with no projection as unreached", () => {
-    const focus = selectProgressFocus({
-      side: run({ reached: false, monthsToReach: null }),
-      full: run(),
+    const progress = buildFireProgress({ inputs: poor, annualReturnRate: 0 });
+    expect(progress.side).toEqual({
+      reached: false,
+      alreadyReached: false,
+      monthsToReach: null,
+      requiredAssetsYen: null,
+      progressRate: null,
+      gapYen: null,
     });
-    expect(focus.focus).toBe("side");
-    expect(focus.sideAchieved).toBe(false);
-  });
-
-  it("promotes full FIRE when side FIRE is already reachable", () => {
-    const focus = selectProgressFocus({
-      side: run({ alreadyReached: true, monthsToReach: 0 }),
-      full: run(),
-    });
-    expect(focus.focus).toBe("full");
-    expect(focus.primaryKind).toBe("full");
-    expect(focus.secondaryKind).toBe("side");
-    expect(focus.sideAchieved).toBe(true);
-    expect(focus.fullAchieved).toBe(false);
-  });
-
-  it("has no primary when both are already reachable", () => {
-    const focus = selectProgressFocus({
-      side: run({ alreadyReached: true, monthsToReach: 0 }),
-      full: run({ alreadyReached: true, monthsToReach: 0 }),
-    });
-    expect(focus.focus).toBe("both");
-    expect(focus.primaryKind).toBeNull();
-    expect(focus.secondaryKind).toBeNull();
-    expect(focus.sideAchieved).toBe(true);
-    expect(focus.fullAchieved).toBe(true);
-  });
-
-  it("defaults to side FIRE when runs are missing", () => {
-    expect(selectProgressFocus({}).focus).toBe("side");
-    expect(selectProgressFocus().focus).toBe("side");
-  });
-});
-
-
-describe("ageAtSnapshotMonth", () => {
-  it("derives the age at the end of the snapshot month from the birth date", () => {
-    // ダミー設定の生年月日（1980-01-01）: 2026年11月末は46歳、2030年1月末は50歳
-    expect(ageAtSnapshotMonth("2026-11")).toBe(46);
-    expect(ageAtSnapshotMonth("2030-01")).toBe(50);
-    expect(ageAtSnapshotMonth("2029-12")).toBe(49);
-  });
-
-  it("returns null for an invalid month key", () => {
-    expect(ageAtSnapshotMonth("2026/11")).toBeNull();
-    expect(ageAtSnapshotMonth(null)).toBeNull();
-  });
-});
-
-describe("buildProjectionTrend", () => {
-  const modestSnapshot = {
-    month: "2026-10",
-    totalAssetsYen: 40000000,
-    riskAssetsYen: 33000000,
-    livingCost12mAvgYen: 483688,
-    income12mAvgYen: 1071000,
-  };
-  const richSnapshot = {
-    month: "2026-11",
-    totalAssetsYen: 200000000,
-    riskAssetsYen: 150000000,
-    livingCost12mAvgYen: 483688,
-    income12mAvgYen: 1071000,
-  };
-
-  it("recomputes each month's projection from that month's snapshot values", () => {
-    const trend = buildProjectionTrend([modestSnapshot, richSnapshot], { baseParams });
-    expect(trend.hasTrend).toBe(true);
-    expect(trend.points).toHaveLength(2);
-
-    const [first, second] = trend.points;
-    expect(first.month).toBe("2026-10");
-    expect(first.fireTargetAssetsYen).toBe(40000000 - getUniversityFundYen());
-    expect(first.side.reached).toBe(true);
-    expect(first.side.alreadyReached).toBe(false);
-    expect(first.side.monthsToReach).toBeGreaterThanOrEqual(1);
-    expect(first.side.projectedMonth).toMatch(/^\d{4}-\d{2}$/);
-    expect(first.side.projectedMonth > first.month).toBe(true);
-
-    // 資産が大きく増えた月は、その月自体が到達見込みになる
-    expect(second.side.alreadyReached).toBe(true);
-    expect(second.side.monthsToReach).toBe(0);
-    expect(second.side.projectedMonth).toBe("2026-11");
-    expect(second.full.reached).toBe(true);
-  });
-
-  it("computes how many months the projection moved since the previous month", () => {
-    const trend = buildProjectionTrend([modestSnapshot, richSnapshot], { baseParams });
-    // 翌月に到達可能な水準になったので、先月比は「先月の到達まで月数 − 経過1か月」
-    expect(trend.delta.side).toBe(trend.points[0].side.monthsToReach - 1);
-    expect(trend.delta.side).toBeGreaterThanOrEqual(0);
-  });
-
-  it("sorts snapshots by month even when given out of order", () => {
-    const trend = buildProjectionTrend([richSnapshot, modestSnapshot], { baseParams });
-    expect(trend.points.map((point) => point.month)).toEqual(["2026-10", "2026-11"]);
-  });
-
-  it("reflects a higher living cost as a later projection", () => {
-    const expensiveSnapshot = { ...modestSnapshot, month: "2026-11", livingCost12mAvgYen: 900000 };
-    const trend = buildProjectionTrend([modestSnapshot, expensiveSnapshot], { baseParams });
-    const [first, second] = trend.points;
-    expect(
-      second.side.projectedMonth === null ||
-        second.side.projectedMonth > first.side.projectedMonth,
-    ).toBe(true);
-  });
-
-  it("marks months that never reach FIRE as having no projection", () => {
-    const hopelessSnapshot = {
-      month: "2026-10",
-      totalAssetsYen: 10000000,
-      riskAssetsYen: 5000000,
-      livingCost12mAvgYen: 5000000,
-      income12mAvgYen: 100000,
-    };
-    const trend = buildProjectionTrend([hopelessSnapshot, richSnapshot], { baseParams });
-    expect(trend.points[0].side.reached).toBe(false);
-    expect(trend.points[0].side.projectedMonth).toBeNull();
-    // 先月が見込みなしなら先月比は出さない
-    expect(trend.delta.side).toBeNull();
-  });
-
-  it("has no trend and no delta with a single snapshot", () => {
-    const trend = buildProjectionTrend([richSnapshot], { baseParams });
-    expect(trend.hasTrend).toBe(false);
-    expect(trend.points).toHaveLength(1);
-    expect(trend.delta).toEqual({ side: null, full: null });
-  });
-});
-
-describe("family config milestones", () => {
-  it("contains the three life event markers", () => {
-    expect(getProgressMilestones()).toEqual([
-      { id: "age-50", label: "50歳", monthKey: "2030-01" },
-      { id: "daughter-independence", label: "娘の独立", monthKey: "2039-04" },
-      { id: "mortgage-payoff", label: "住宅ローン完済", monthKey: "2044-06" },
-    ]);
-  });
-});
-
-describe("buildFireProgress edge cases", () => {
-  it("marks both runs as not reached when assets only shrink", () => {
-    const brokePortfolio = {
-      totals: { assetsYen: 12000000, liabilitiesYen: 0, netWorthYen: 12000000 },
-      holdings: {
-        cashLike: [{ "名称": "銀行預金", "残高": 12000000 }],
-        stocks: [],
-        funds: [],
-        pensions: [],
-        points: [],
-        liabilitiesDetail: [],
-      },
-    };
-    const brokeParams = {
-      ...baseParams,
-      monthlyIncome: 0,
-      monthlyInvestment: 0,
-      annualReturnRate: 0,
-      monthlyExpense: 900000,
-      includePension: false,
-      retirementLumpSumAtFire: 0,
-    };
-    const progress = buildFireProgress({ portfolio: brokePortfolio, baseParams: brokeParams });
-    expect(progress.side.reached).toBe(false);
-    expect(progress.side.alreadyReached).toBe(false);
-    expect(progress.side.monthsToReach).toBeNull();
-    expect(progress.side.requiredAssetsYen).toBeNull();
-    expect(progress.side.progressRate).toBeNull();
-    expect(progress.side.gapYen).toBeNull();
     expect(progress.full.reached).toBe(false);
   });
 
-  it("treats a missing portfolio as zero assets", () => {
-    const progress = buildFireProgress({ portfolio: null, baseParams });
-    expect(progress.totalAssetsYen).toBe(0);
-    expect(progress.fireTargetAssetsYen).toBe(0);
-  });
-
-  it("accepts a null postFireExtraExpense in the base params", () => {
-    const progress = buildFireProgress({
-      portfolio,
-      baseParams: { ...baseParams, postFireExtraExpense: null },
-    });
-    expect(progress.side).toBeTypeOf("object");
-    expect(progress.full).toBeTypeOf("object");
-  });
-});
-
-
-describe("buildProjectionTrend edge cases", () => {
-  it("treats a non-array snapshots argument as empty", () => {
-    const trend = buildProjectionTrend(null, { baseParams });
-    expect(trend.hasTrend).toBe(false);
-    expect(trend.points).toEqual([]);
-    expect(trend.delta).toEqual({ side: null, full: null });
-  });
-
-  it("falls back to the base params for snapshots without amounts or averages", () => {
-    const { postFireExtraExpense, ...paramsWithoutExtra } = baseParams;
-    const trend = buildProjectionTrend([{ month: "2026-10" }, { month: "2026-11" }], {
-      baseParams: paramsWithoutExtra,
-    });
-    expect(trend.hasTrend).toBe(true);
-    expect(trend.points).toHaveLength(2);
-    expect(trend.points[0].fireTargetAssetsYen).toBe(0);
+  it("returns a null progress rate when no assets are required", () => {
+    // 給与＝支出で資産は増えず、62歳以降は年金が支出を上回るため、
+    // 62歳卒業なら資産0でも持つ。必要資産は0になる。
+    const zero = {
+      ...baseInputs,
+      totalAssetsYen: 0,
+      fireAssetsYen: 0,
+      userSalaryAnnualYen: 1800000,
+      spouseSalaryAnnualYen: 0,
+      spendingAnnualYen: 1800000,
+      mortgageMonthlyYen: 0,
+      educationMonthlyYen: 0,
+      mortgagePayoffMonthKey: null,
+      daughterIndependenceMonthKey: null,
+    };
+    const progress = buildFireProgress({ inputs: zero, annualReturnRate: 0, ...NO_SAFETY });
+    expect(progress.full.reached).toBe(true);
+    expect(progress.full.monthsToReach).toBeGreaterThan(0);
+    expect(progress.full.requiredAssetsYen).toBe(0);
+    expect(progress.full.progressRate).toBeNull();
+    expect(progress.full.gapYen).toBe(0);
   });
 });
 
 describe("projectLiabilitiesYen", () => {
   const base = {
-    currentLiabilitiesYen: 13038112,
-    mortgageMonthlyPayment: 61089,
-    mortgagePayoffDate: "2044-06",
-    startMonthKey: "2026-11",
-    monthOffset: 0,
+    currentLiabilitiesYen: 11500000,
+    mortgageMonthlyPayment: 60000,
+    mortgagePayoffDate: "2032-01",
+    startMonthKey: "2030-01",
   };
 
-  it("keeps liabilities constant without a mortgage payment or payoff date", () => {
-    expect(projectLiabilitiesYen({ ...base, mortgageMonthlyPayment: 0 })).toBe(13038112);
-    expect(projectLiabilitiesYen({ ...base, mortgagePayoffDate: null })).toBe(13038112);
+  it("amortizes the mortgage part and keeps the rest constant", () => {
+    // 残り25か月 × 6万円 = 150万円がローン相当、残り1,000万円は一定。
+    expect(projectLiabilitiesYen({ ...base, monthOffset: 0 })).toBe(11500000);
+    expect(projectLiabilitiesYen({ ...base, monthOffset: 10 })).toBe(10900000);
+    expect(projectLiabilitiesYen({ ...base, monthOffset: 25 })).toBe(10000000);
+    expect(projectLiabilitiesYen({ ...base, monthOffset: 100 })).toBe(10000000);
   });
 
-  it("keeps liabilities constant for invalid month keys", () => {
-    expect(projectLiabilitiesYen({ ...base, mortgagePayoffDate: "2044/06" })).toBe(13038112);
-    expect(projectLiabilitiesYen({ ...base, startMonthKey: "x" })).toBe(13038112);
+  it("tolerates missing values", () => {
+    expect(projectLiabilitiesYen({})).toBe(0);
   });
 
-  it("declines the mortgage portion by the monthly payment and floors at the other liabilities", () => {
-    // 残り212か月×61,089円 = 12,950,868円がローン相当分、その他は87,244円
-    expect(projectLiabilitiesYen({ ...base, monthOffset: 0 })).toBe(13038112);
-    expect(projectLiabilitiesYen({ ...base, monthOffset: 10 })).toBe(13038112 - 610890);
-    expect(projectLiabilitiesYen({ ...base, monthOffset: 500 })).toBe(87244);
-  });
-
-  it("treats a payoff date in the past as no mortgage balance", () => {
-    expect(
-      projectLiabilitiesYen({ ...base, mortgagePayoffDate: "2020-01", monthOffset: 30 }),
-    ).toBe(13038112);
-  });
-
-  it("tolerates missing liabilities", () => {
-    expect(projectLiabilitiesYen({ ...base, currentLiabilitiesYen: null })).toBe(0);
-    expect(
-      projectLiabilitiesYen({ monthOffset: 0, mortgagePayoffDate: "2044-06", startMonthKey: "2026-11" }),
-    ).toBe(0);
+  it("keeps the total constant without a mortgage schedule", () => {
+    expect(projectLiabilitiesYen({ ...base, mortgageMonthlyPayment: 0, monthOffset: 5 })).toBe(11500000);
+    expect(projectLiabilitiesYen({ ...base, mortgagePayoffDate: "bad", monthOffset: 5 })).toBe(11500000);
+    expect(projectLiabilitiesYen({ ...base, startMonthKey: "bad", monthOffset: 5 })).toBe(11500000);
+    expect(projectLiabilitiesYen({ ...base, mortgagePayoffDate: "2029-01", monthOffset: 5 })).toBe(11500000);
   });
 });
 
 describe("buildAssetGoals", () => {
-  it("projects both 100M goals from the current portfolio", () => {
-    const goals = buildAssetGoals({ portfolio, baseParams });
-    expect(ASSET_GOAL_YEN).toBe(100000000);
-    expect(goals.goalYen).toBe(100000000);
-    expect(goals.totalAssetsYen).toBe(40000000);
-    expect(goals.netAssetsYen).toBe(40000000 - 11510887);
-    expect(goals.total.progressRate).toBeCloseTo(0.4);
-    expect(goals.net.progressRate).toBeCloseTo(0.28489113);
-    expect(goals.total.reached).toBe(true);
-    expect(goals.net.reached).toBe(true);
-    expect(goals.total.alreadyReached).toBe(false);
-    expect(goals.net.monthsToReach).toBeGreaterThan(goals.total.monthsToReach);
-    expect(goals.series.length).toBeGreaterThan(0);
-    expect(goals.series[0].totalAssetsYen).toBe(40000000);
+  it("projects the 100M goals from the work-phase accumulation", () => {
+    const goals = buildAssetGoals({ inputs: baseInputs, portfolio, annualReturnRate: 0, ...NO_SAFETY });
+    expect(goals.goalYen).toBe(ASSET_GOAL_YEN);
+    expect(goals.netAssetsYen).toBe(47500000);
+    // 総資産: 5,900万円 + 月50万円 → 82か月で1億円。
+    expect(goals.total).toMatchObject({ reached: true, alreadyReached: false, monthsToReach: 82 });
+    expect(goals.total.projectedMonth).toBe("2036-11");
+    expect(goals.total.progressRate).toBeCloseTo(0.59);
+    // 純資産は負債の減少分だけ総資産より速く増えるが、出発点が低いため到達は遅い。
+    expect(goals.net.monthsToReach).toBe(94);
+    expect(goals.series[0]).toMatchObject({
+      monthOffset: 0,
+      monthKey: "2030-01",
+      totalAssetsYen: 59000000,
+      liabilitiesYen: 11500000,
+      netAssetsYen: 47500000,
+    });
   });
 
-  it("marks goals already reached when the current amount is at or above 100M", () => {
-    const richPortfolio = {
-      totals: { assetsYen: 120000000, liabilitiesYen: 10000000, netWorthYen: 110000000 },
-      holdings: {
-        cashLike: [{ "名称": "銀行預金", "残高": 20000000 }],
-        stocks: [],
-        funds: [{ "名称": "投信A", "評価額": 100000000 }],
-        pensions: [],
-        points: [],
-        liabilitiesDetail: [],
-      },
-    };
-    const goals = buildAssetGoals({ portfolio: richPortfolio, baseParams });
-    expect(goals.total).toMatchObject({ reached: true, alreadyReached: true, monthsToReach: 0 });
-    expect(goals.net).toMatchObject({ reached: true, alreadyReached: true, monthsToReach: 0 });
-    expect(goals.total.progressRate).toBeCloseTo(1.2);
+  it("marks goals already reached", () => {
+    const rich = { totals: { assetsYen: 120000000, liabilitiesYen: 0 } };
+    const goals = buildAssetGoals({ inputs: baseInputs, portfolio: rich, annualReturnRate: 0 });
+    expect(goals.total).toMatchObject({ alreadyReached: true, monthsToReach: 0 });
+    expect(goals.net.alreadyReached).toBe(true);
   });
 
-  it("reports no projection when assets never reach the goal", () => {
-    const poorPortfolio = {
-      totals: { assetsYen: 1000000, liabilitiesYen: 500000, netWorthYen: 500000 },
-      holdings: {
-        cashLike: [{ "名称": "銀行預金", "残高": 1000000 }],
-        stocks: [],
-        funds: [],
-        pensions: [],
-        points: [],
-        liabilitiesDetail: [],
-      },
-    };
-    const poorParams = {
-      ...baseParams,
-      monthlyIncome: 100000,
-      monthlyInvestment: 0,
-      annualReturnRate: 0,
-    };
-    const goals = buildAssetGoals({ portfolio: poorPortfolio, baseParams: poorParams });
-    expect(goals.total.reached).toBe(false);
-    expect(goals.total.monthsToReach).toBeNull();
-    expect(goals.total.projectedMonth).toBeNull();
-    expect(goals.net.reached).toBe(false);
-  });
-
-  it("tolerates a missing portfolio and a missing current age", () => {
-    const { currentAge, ...paramsWithoutAge } = baseParams;
-    const goals = buildAssetGoals({ portfolio: null, baseParams: paramsWithoutAge });
+  it("tolerates a missing portfolio", () => {
+    const goals = buildAssetGoals({ inputs: baseInputs, portfolio: null, annualReturnRate: 0 });
     expect(goals.totalAssetsYen).toBe(0);
+    expect(goals.liabilitiesYen).toBe(0);
     expect(goals.total.progressRate).toBe(0);
-    // 資産ゼロからでも収入の余剰が積み上がる前提のため、到達見込み自体は立つ
-    expect(goals.total.reached).toBe(true);
-    expect(goals.series[0].totalAssetsYen).toBe(0);
+  });
+
+  it("reports unreachable goals", () => {
+    const draining = {
+      ...baseInputs,
+      userSalaryAnnualYen: 0,
+      spouseSalaryAnnualYen: 0,
+    };
+    const goals = buildAssetGoals({ inputs: draining, portfolio, annualReturnRate: 0 });
+    expect(goals.total).toMatchObject({ reached: false, monthsToReach: null, projectedMonth: null });
+    expect(goals.net.reached).toBe(false);
   });
 });
 
+describe("ageAtSnapshotMonth", () => {
+  it("computes the age at the end of the snapshot month", () => {
+    expect(ageAtSnapshotMonth("2030-01")).toBe(50);
+    expect(ageAtSnapshotMonth("2029-12")).toBe(49);
+    expect(ageAtSnapshotMonth("bad")).toBeNull();
+  });
+});
+
+describe("buildProjectionTrend", () => {
+  it("builds points and a positive delta when the outlook improves", () => {
+    const snapshots = [
+      { month: "2030-01", totalAssetsYen: 40000000, totalLiabilitiesYen: 11500000 },
+      { month: "2030-02", totalAssetsYen: 59000000, totalLiabilitiesYen: 11400000 },
+    ];
+    const trend = buildProjectionTrend(snapshots, { inputs: baseInputs, annualReturnRate: 0, ...NO_SAFETY });
+    expect(trend.hasTrend).toBe(true);
+    expect(trend.points).toHaveLength(2);
+    expect(trend.points[0].fireTargetAssetsYen).toBe(31000000);
+    expect(trend.points[1].full.projectedMonth < trend.points[0].full.projectedMonth).toBe(true);
+    expect(trend.delta.full).toBeGreaterThan(0);
+    expect(trend.delta.side).not.toBeNull();
+  });
+
+  it("uses the snapshot averages when present", () => {
+    const snapshots = [
+      {
+        month: "2030-01",
+        totalAssetsYen: 40000000,
+        totalLiabilitiesYen: 11500000,
+        livingCost12mAvgYen: 400000,
+        income12mAvgYen: 900000,
+      },
+    ];
+    const trend = buildProjectionTrend(snapshots, { inputs: baseInputs, annualReturnRate: 0, ...NO_SAFETY });
+    expect(trend.hasTrend).toBe(false);
+    expect(trend.points[0].full.reached).toBe(true);
+    expect(trend.delta).toEqual({ side: null, full: null });
+  });
+
+  it("tolerates inputs whose current total assets are zero", () => {
+    const zeroInputs = { ...baseInputs, totalAssetsYen: 0, fireAssetsYen: 0 };
+    const snapshots = [
+      { month: "2030-01", totalAssetsYen: 40000000, totalLiabilitiesYen: 11500000 },
+    ];
+    const trend = buildProjectionTrend(snapshots, { inputs: zeroInputs, annualReturnRate: 0 });
+    expect(trend.points).toHaveLength(1);
+    expect(trend.points[0].fireTargetAssetsYen).toBe(40000000);
+  });
+
+  it("returns no delta when a projection is missing", () => {
+    const poorInputs = { ...baseInputs, userSalaryAnnualYen: 3000000 };
+    const snapshots = [
+      { month: "2030-01", totalAssetsYen: 0, totalLiabilitiesYen: 0 },
+      { month: "2030-02", totalAssetsYen: 0, totalLiabilitiesYen: 0 },
+    ];
+    const trend = buildProjectionTrend(snapshots, { inputs: poorInputs, annualReturnRate: 0 });
+    expect(trend.hasTrend).toBe(true);
+    expect(trend.points[1].full.projectedMonth).toBeNull();
+    expect(trend.delta.full).toBeNull();
+  });
+
+  it("returns no delta when the previous month was already reached", () => {
+    const snapshots = [
+      { month: "2030-01", totalAssetsYen: 500000000, totalLiabilitiesYen: 0 },
+      { month: "2030-02", totalAssetsYen: 510000000, totalLiabilitiesYen: 0 },
+    ];
+    const trend = buildProjectionTrend(snapshots, { inputs: baseInputs, annualReturnRate: 0 });
+    expect(trend.points[0].full.alreadyReached).toBe(true);
+    expect(trend.delta).toEqual({ side: null, full: null });
+  });
+
+  it("tolerates empty and invalid snapshots", () => {
+    const trend = buildProjectionTrend(undefined, { inputs: baseInputs });
+    expect(trend).toEqual({ hasTrend: false, points: [], delta: { side: null, full: null } });
+    const invalid = buildProjectionTrend(
+      [{ month: "bad", totalAssetsYen: 1 }, {}, { month: "2030-01" }],
+      { inputs: baseInputs },
+    );
+    expect(invalid.points).toHaveLength(1);
+    expect(invalid.points[0].fireTargetAssetsYen).toBe(0);
+  });
+});
 
 describe("buildGoalChartData", () => {
   const snapshots = [
-    { month: "2026-10", totalAssetsYen: 77000000, totalLiabilitiesYen: 11600000 },
-    { month: "2026-11", totalAssetsYen: 78139712, totalLiabilitiesYen: 11510887 },
+    { month: "2026-12", totalAssetsYen: 1000, totalLiabilitiesYen: 400 },
+  ];
+  const history = [
+    { date: "2026-11-15", total: 100 },
+    { date: "2026-11-30", total: 200 },
+    { date: "2026-12-03", total: 300 },
+    { date: "bad", total: 50 },
+    { date: "2026-10-01", total: "x" },
   ];
 
-  it("combines actuals, projections and goal lines", () => {
-    const assetGoals = buildAssetGoals({ portfolio, baseParams });
-    const chart = buildGoalChartData({
-      snapshots,
-      assetGoals,
-      fullRequiredAssetsYen: 128643042,
-      sideRequiredAssetsYen: 60000000,
-    });
-    expect(chart.goalYen).toBe(100000000);
-    expect(chart.fullRequiredAssetsYen).toBe(128643042);
-    expect(chart.sideRequiredAssetsYen).toBe(60000000);
-    expect(chart.actualTotal).toEqual([
-      { month: "2026-10", value: 77000000 },
-      { month: "2026-11", value: 78139712 },
-    ]);
-    expect(chart.actualNet[1]).toEqual({ month: "2026-11", value: 66628825 });
-    // 両目標とも到達見込みがあるため、遅い方の到達+24か月で打ち切る
-    const lastNet = chart.projectedNet[chart.projectedNet.length - 1];
-    expect(chart.projectedTotal.length).toBeLessThan(assetGoals.series.length);
-    expect(lastNet.value).toBeGreaterThan(100000000);
-  });
-
-  it("caps the projection at 360 months when a goal is unreachable", () => {
-    const assetGoals = {
-      total: { reached: false, monthsToReach: null },
-      net: { reached: true, monthsToReach: 10 },
-      series: Array.from({ length: 400 }, (_, i) => ({
-        monthOffset: i,
-        monthKey: "2030-01",
-        totalAssetsYen: i,
-        netAssetsYen: i,
-      })),
-    };
-    const chart = buildGoalChartData({ snapshots: [], assetGoals, fullRequiredAssetsYen: null });
-    expect(chart.projectedTotal).toHaveLength(361);
-    expect(chart.fullRequiredAssetsYen).toBeNull();
-    expect(chart.sideRequiredAssetsYen).toBeNull();
-    expect(chart.actualTotal).toEqual([]);
-  });
-
-  it("merges the Money Forward history into the actual totals by month", () => {
-    const history = [
-      { date: "2014-09-30", total: 1000000 },
-      { date: "2014-10-31", total: 1100000 },
-      { date: "2026-10-15", total: 76000000 },
-      { date: "2026-10-31", total: 76500000 },
-      { date: "2026-11-30", total: 77000000 },
-      { date: "2026-12-01", total: 78000000 },
-      { date: "2026-12-02", total: 78270686 },
-    ];
+  it("merges history and snapshots with snapshot priority", () => {
     const chart = buildGoalChartData({
       snapshots,
       history,
       assetGoals: null,
-      fullRequiredAssetsYen: null,
+      fullRequiredAssetsYen: 90000000,
+      sideRequiredAssetsYen: 70000000,
     });
-    // 月ごとに最後の日の値を取り、スナップショットのある月はそちらを優先する。
     expect(chart.actualTotal).toEqual([
-      { month: "2014-09", value: 1000000 },
-      { month: "2014-10", value: 1100000 },
-      { month: "2026-10", value: 77000000 },
-      { month: "2026-11", value: 78139712 },
-      { month: "2026-12", value: 78270686 },
+      { month: "2026-11", value: 200 },
+      { month: "2026-12", value: 1000 },
     ]);
-    // 純資産の実績はスナップショットのみ（履歴に負債はない）。
+    expect(chart.actualNet).toEqual([{ month: "2026-12", value: 600 }]);
+    expect(chart.projectedTotal).toEqual([]);
+    expect(chart.goalYen).toBe(ASSET_GOAL_YEN);
+    expect(chart.fullRequiredAssetsYen).toBe(90000000);
+    expect(chart.sideRequiredAssetsYen).toBe(70000000);
+  });
+
+  it("tolerates null history points and snapshots without amounts", () => {
+    const chart = buildGoalChartData({
+      snapshots: [
+        { month: "2027-01" },
+        { month: "2027-02", totalAssetsYen: 100, totalLiabilitiesYen: 500 },
+      ],
+      history: [null, { date: "2026-12-15", total: 700 }],
+      assetGoals: null,
+    });
+    expect(chart.actualTotal).toEqual([
+      { month: "2026-12", value: 700 },
+      { month: "2027-01", value: 0 },
+      { month: "2027-02", value: 100 },
+    ]);
     expect(chart.actualNet).toEqual([
-      { month: "2026-10", value: 65400000 },
-      { month: "2026-11", value: 66628825 },
+      { month: "2027-01", value: 0 },
+      { month: "2027-02", value: 0 },
     ]);
   });
 
-  it("skips malformed history points", () => {
+  it("cuts the projection at the later goal plus 24 months", () => {
+    const series = Array.from({ length: 100 }, (_, i) => ({
+      monthOffset: i,
+      monthKey: `2030-${String((i % 12) + 1).padStart(2, "0")}`,
+      totalAssetsYen: i,
+      netAssetsYen: i,
+    }));
     const chart = buildGoalChartData({
       snapshots: [],
-      history: [
-        { date: "not-a-date", total: 100 },
-        { date: "2020-01-31", total: "abc" },
-        null,
-        { date: "2020-02-29", total: 200 },
-      ],
-      assetGoals: null,
-      fullRequiredAssetsYen: null,
-    });
-    expect(chart.actualTotal).toEqual([{ month: "2020-02", value: 200 }]);
-    const noHistory = buildGoalChartData({
-      snapshots: [],
       history: null,
-      assetGoals: null,
-      fullRequiredAssetsYen: null,
+      assetGoals: {
+        series,
+        total: { reached: true, monthsToReach: 10 },
+        net: { reached: true, monthsToReach: 20 },
+      },
     });
-    expect(noHistory.actualTotal).toEqual([]);
+    expect(chart.projectedTotal).toHaveLength(45); // 20 + 24 + 先頭の0
+    expect(chart.fullRequiredAssetsYen).toBeNull();
   });
 
-  it("tolerates missing asset goals and snapshots", () => {
-    const chart = buildGoalChartData({ snapshots: null, assetGoals: null, fullRequiredAssetsYen: undefined });
-    expect(chart.projectedTotal).toEqual([]);
-    expect(chart.projectedNet).toEqual([]);
-    expect(chart.fullRequiredAssetsYen).toBeNull();
-    const partial = buildGoalChartData({ snapshots, assetGoals: {}, fullRequiredAssetsYen: 1 });
-    expect(partial.projectedTotal).toEqual([]);
-    const sparse = buildGoalChartData({
-      snapshots: [{ month: "bad" }, null, { month: "2026-10" }],
-      assetGoals: null,
-      fullRequiredAssetsYen: null,
+  it("uses the 30-year cutoff when a goal has no projection", () => {
+    const series = Array.from({ length: 400 }, (_, i) => ({
+      monthOffset: i,
+      monthKey: "2030-01",
+      totalAssetsYen: i,
+      netAssetsYen: i,
+    }));
+    const chart = buildGoalChartData({
+      snapshots: [],
+      history: [],
+      assetGoals: {
+        series,
+        total: { reached: true, monthsToReach: 10 },
+        net: { reached: false, monthsToReach: null },
+      },
     });
-    expect(sparse.actualTotal).toEqual([{ month: "2026-10", value: 0 }]);
-    expect(sparse.actualNet).toEqual([{ month: "2026-10", value: 0 }]);
+    expect(chart.projectedTotal).toHaveLength(361);
   });
 });

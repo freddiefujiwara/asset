@@ -22,8 +22,6 @@ export default defineConfig({
       include: [
         "src/domain/**/*.js",
         "src/stores/**/*.js",
-        "src/components/FireSimulationTable.vue",
-        "src/components/FireSimulationChart.vue",
       ],
       all: true,
       thresholds: {

@@ -4,14 +4,24 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const dataRef = ref(null);
 
-vi.mock("@/composables/usePortfolioData", () => ({
-  usePortfolioData: () => ({
-    data: dataRef,
-    loading: ref(false),
-    error: ref(""),
-    rawResponse: ref(null),
-  }),
-}));
+vi.mock("@/composables/usePortfolioData", async () => {
+  const { usePortfolioStore } = await vi.importActual("@/stores/portfolio");
+  return {
+    usePortfolioData: () => ({
+      data: dataRef,
+      loading: ref(false),
+      error: ref(""),
+      rawResponse: ref(null),
+      store: usePortfolioStore(),
+    }),
+  };
+});
+
+const INCOME_ROWS = [
+  { year: 2023, net: 11800000, cashOut: 5900000, cashOutMonths: 12 },
+  { year: 2024, net: 12000000, cashOut: 5700000, cashOutMonths: 12 },
+  { year: 2025, net: 12100000, cashOut: 5800000, cashOutMonths: 12 },
+];
 
 import { useFireProgressViewModel } from "@/features/progress/useFireProgressViewModel";
 import { usePortfolioStore } from "@/stores/portfolio";
@@ -71,7 +81,8 @@ function buildSmallPortfolio() {
 }
 
 function buildRichPortfolio() {
-  // サイドFIRE・完全FIREともに到達可能な水準（200M）
+  // 新エンジン（物価上昇・安全余裕込み）では、サイドFIREは到達可能な
+  // 水準だが完全FIREはまだ先になる規模（200M）。
   return {
     ...buildPortfolio(),
     totals: { assetsYen: 200000000, liabilitiesYen: 0, netWorthYen: 200000000 },
@@ -87,10 +98,28 @@ function buildRichPortfolio() {
   };
 }
 
+function buildBothReachedPortfolio() {
+  // サイドFIRE・完全FIREともに到達可能な水準（250M）
+  return {
+    ...buildRichPortfolio(),
+    totals: { assetsYen: 250000000, liabilitiesYen: 0, netWorthYen: 250000000 },
+    holdings: {
+      cashLike: [{ "名称": "銀行預金", "残高": 50000000 }],
+      stocks: [],
+      funds: [{ "名称": "投信A", "評価額": 200000000 }],
+      pensions: [],
+      points: [],
+      liabilitiesDetail: [],
+    },
+    snapshots: [],
+  };
+}
+
 function useViewModelWith(portfolio) {
   dataRef.value = portfolio;
   const portfolioStore = usePortfolioStore();
   portfolioStore.data = portfolio;
+  portfolioStore.income = INCOME_ROWS;
   portfolioStore.shareMode = false;
   return useFireProgressViewModel();
 }
@@ -102,6 +131,7 @@ describe("useFireProgressViewModel", () => {
     dataRef.value = portfolio;
     const portfolioStore = usePortfolioStore();
     portfolioStore.data = portfolio;
+    portfolioStore.income = INCOME_ROWS;
     portfolioStore.shareMode = false;
   });
 
@@ -127,8 +157,8 @@ describe("useFireProgressViewModel", () => {
   });
 
   it("promotes full FIRE to primary when side FIRE is already reachable", () => {
-    // 既定フィクスチャ（78M）はサイドFIREが到達可能な水準、完全FIREは未到達
-    const vm = useFireProgressViewModel();
+    // 200MフィクスチャはサイドFIREが到達可能な水準、完全FIREは未到達
+    const vm = useViewModelWith(buildRichPortfolio());
     expect(vm.sideProgress.value.alreadyReached).toBe(true);
     expect(vm.fullProgress.value.alreadyReached).toBe(false);
     expect(vm.focus.value.focus).toBe("full");
@@ -165,7 +195,7 @@ describe("useFireProgressViewModel", () => {
   });
 
   it("has no primary when both side and full FIRE are reachable", () => {
-    const vm = useViewModelWith(buildRichPortfolio());
+    const vm = useViewModelWith(buildBothReachedPortfolio());
     expect(vm.sideProgress.value.alreadyReached).toBe(true);
     expect(vm.fullProgress.value.alreadyReached).toBe(true);
     expect(vm.focus.value.focus).toBe("both");
@@ -182,6 +212,7 @@ describe("useFireProgressViewModel asset goals", () => {
     dataRef.value = buildPortfolio();
     const portfolioStore = usePortfolioStore();
     portfolioStore.data = dataRef.value;
+    portfolioStore.income = INCOME_ROWS;
     portfolioStore.shareMode = false;
   });
 

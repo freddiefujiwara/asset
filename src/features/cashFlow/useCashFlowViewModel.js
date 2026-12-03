@@ -16,7 +16,7 @@ import {
   buildMonthlyTrend,
   buildMonthlyAggregates,
 } from "@/domain/cashFlow";
-import { getPast12MonthSummary } from "@/domain/fire";
+import { getPast12MonthSummary } from "@/domain/cashFlow/past12MonthSummary";
 import { shiftMonthKey } from "@/domain/home";
 
 const MAX_COPY_TARGET_MONTHS = 13;

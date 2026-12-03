@@ -15,7 +15,16 @@ vi.mock("@/composables/usePortfolioData", () => ({
 }));
 
 vi.mock("@/stores/portfolio", () => ({
-  usePortfolioStore: () => ({ shareMode: shareModeRef.value }),
+  usePortfolioStore: () => ({
+    shareMode: shareModeRef.value,
+    income: [
+      { year: 2023, net: 11800000, cashOut: 5900000, cashOutMonths: 12 },
+      { year: 2024, net: 12000000, cashOut: 5700000, cashOutMonths: 12 },
+      { year: 2025, net: 12100000, cashOut: 5800000, cashOutMonths: 12 },
+    ],
+    ensureFullData: () => {},
+    fetchIncome: () => {},
+  }),
 }));
 
 import { useHomeViewModel } from "@/features/home/useHomeViewModel";

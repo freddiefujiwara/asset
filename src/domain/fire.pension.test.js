@@ -1,8 +1,16 @@
 import { describe, it, expect } from "vitest";
-import * as fireDomain from "./fire";
-import { calculateMonthlyPension } from "./fire";
+import { FIRE_ALGORITHM_CONSTANTS, calculateMonthlyPension } from "./fire/pension";
 
 describe("fire domain", () => {
+  it("exposes the family birth dates from the family config", () => {
+    expect(FIRE_ALGORITHM_CONSTANTS.familyBirthDates).toEqual({
+      user: "1980-01-01",
+      spouse: "1982-02-02",
+      daughter: "2015-03-03",
+    });
+    expect(FIRE_ALGORITHM_CONSTANTS.pension.userStartAge).toBe(60);
+  });
+
   describe("calculateMonthlyPension", () => {
     it("returns 0 before age 60", () => {
       expect(calculateMonthlyPension(59.9, 50)).toBe(0);
