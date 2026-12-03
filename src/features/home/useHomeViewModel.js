@@ -1,8 +1,7 @@
-import { computed } from "vue";
+import { computed, onMounted } from "vue";
 import { usePortfolioData } from "@/composables/usePortfolioData";
 import { usePortfolioStore } from "@/stores/portfolio";
-import { useFireBaseParams } from "@/features/fireSimulator/useFireBaseParams";
-import { fireDate, formatMonths } from "@/features/fireSimulator/formatters";
+import { fireDate, formatMonths } from "@/features/sideFire/formatters";
 import {
   buildAssetDailyChange,
   buildAttentionItems,
@@ -13,15 +12,14 @@ import {
 } from "@/domain/home";
 import { riskAssetSummary } from "@/domain/holdings";
 import { buildCashFlowReview } from "@/domain/cashFlow/review";
-import {
-  getSideFireAnnualIncomeYen,
-  getUniversityFundYen,
-} from "@/domain/familyConfig";
+import { calculateAge, getUserBirthDate } from "@/domain/family";
+import { hasFamilyConfig } from "@/domain/familyConfig";
 import {
   buildAssetGoals,
   buildFireProgress,
   buildProjectionTrend,
 } from "@/domain/progress";
+import { buildSideFireInputs } from "@/domain/sideFire";
 
 /**
  * ホーム画面（アクション型ダッシュボード）のビューモデル。
@@ -32,8 +30,26 @@ import {
 export function useHomeViewModel() {
   const { data, loading, error } = usePortfolioData();
   const portfolioStore = usePortfolioStore();
-  const { baseParams, currentAge } = useFireBaseParams();
   const now = new Date();
+
+  // FIRE進捗の前提（inputs）は全期間の明細と源泉徴収から組み立てる。
+  onMounted(() => {
+    portfolioStore.ensureFullData();
+    portfolioStore.fetchIncome();
+  });
+
+  const inputs = computed(() =>
+    data.value && portfolioStore.income && hasFamilyConfig()
+      ? buildSideFireInputs({
+          portfolio: data.value,
+          incomeRows: portfolioStore.income,
+          cashFlow: data.value.cashFlow ?? [],
+        })
+      : null,
+  );
+  const currentAge = computed(() =>
+    hasFamilyConfig() ? calculateAge(getUserBirthDate(), now) : 0,
+  );
 
   const shareMode = computed(() => portfolioStore.shareMode);
   const cashFlow = computed(() => data.value?.cashFlow ?? []);
@@ -66,24 +82,20 @@ export function useHomeViewModel() {
 
   // FIRE進捗の要点（完全FIRE）。共有モードでは /progress と同様に出さない。
   const fireProgress = computed(() =>
-    !shareMode.value && data.value
-      ? buildFireProgress({ portfolio: data.value, baseParams: baseParams.value })
+    !shareMode.value && inputs.value
+      ? buildFireProgress({ inputs: inputs.value })
       : null,
   );
   const projectionTrend = computed(() =>
-    !shareMode.value && data.value
-      ? buildProjectionTrend(snapshots.value, {
-          baseParams: baseParams.value,
-          universityFundYen: getUniversityFundYen(),
-          sideFireAnnualIncomeYen: getSideFireAnnualIncomeYen(),
-        })
+    !shareMode.value && inputs.value
+      ? buildProjectionTrend(snapshots.value, { inputs: inputs.value })
       : { hasTrend: false, points: [], delta: { side: null, full: null } },
   );
 
   // 1億円目標（金融資産・純金融資産）の要点。FIRE進捗の要点に併記する。
   const assetGoals = computed(() =>
-    !shareMode.value && data.value
-      ? buildAssetGoals({ portfolio: data.value, baseParams: baseParams.value })
+    !shareMode.value && inputs.value && data.value
+      ? buildAssetGoals({ inputs: inputs.value, portfolio: data.value })
       : null,
   );
 

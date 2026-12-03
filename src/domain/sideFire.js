@@ -1,9 +1,12 @@
 import { calculateMonthlyPension } from "./fire/pension";
 import {
   getMilestoneMonthKey,
+  getMonthlyInvestmentHouseholdYen,
+  getMonthlyInvestmentSelfYen,
   getUniversityFundYen,
   getUserBirthDate,
 } from "./familyConfig";
+import { riskAssetSummary } from "./holdings";
 
 // サイドFIRE予測の前提（2026-12-04 に本人が決定）。
 // 旧 FIRE シミュレータの手入力パラメータは全て捨て、キャッシュフローと
@@ -15,12 +18,29 @@ export const SIMULATION_END_AGE = 100; // 100歳まで持つかを判定する
 export const GRADUATION_SEARCH_END_AGE = 65; // 卒業時期の探索は65歳まで
 export const DEFAULT_ANNUAL_RETURN_RATE = 0.04;
 export const RETURN_RATE_OPTIONS = [0.03, 0.04, 0.05];
+// 安全策（旧エンジンから移植）。物価上昇は住宅ローン以外の支出に掛け、
+// 年金とサイド収入は金額固定のままにする（保守側）。
+export const DEFAULT_INFLATION_RATE = 0.02;
+export const INFLATION_RATE_OPTIONS = [0, 0.01, 0.02, 0.03];
+export const DEFAULT_SPENDING_SAFETY_MARGIN_RATE = 0.1;
+export const SPENDING_SAFETY_MARGIN_OPTIONS = [0, 0.1, 0.2];
+// 取り崩し時の税金は、リスク資産の含み益の部分にだけ 20.315% を掛ける。
+export const TAX_RATE_ON_GAINS = 0.20315;
+// FIRE後の追加支出（国民健康保険・国民年金・固定資産税等の目安、旧前提）。
+export const POST_FIRE_EXTRA_MONTHLY_YEN = 60000;
+// FIRE初年度の追加支出は、前年の世帯年収の15%（旧前提の自動推計）。
+export const FIRST_YEAR_EXTRA_INCOME_RATIO = 0.15;
+// 退職金は旧前提の見込み額。会社の制度はあるが実額は未確認のため、
+// 前提パネルで「見込み」と明示する。
+export const RETIREMENT_LUMP_SUM_YEN = 5000000;
 // 妻の給与の識別（mfcf の明細名）。前提パネルに算出額と期間を表示し、
 // 転職などで途切れたら気付けるようにする。
 export const SPOUSE_SALARY_NAME_PATTERN = "イオンリテ";
 
 const SPENDING_BASIS_YEARS = 3;
 const LOOKBACK_MONTHS = 12;
+// 娘の独立後に2/3へ逓減する生活費カテゴリ（旧エンジンから移植）。
+const INDEPENDENCE_REDUCTION_CATEGORIES = ["食費/", "通信費/", "衣服・美容/", "日用品/"];
 
 // ---- 月キー（"YYYY-MM"）と年齢のヘルパー ----
 
@@ -91,6 +111,7 @@ function summarizeLookback(cashFlow, startMonthKey) {
     spouseSalaryAnnualYen: 0,
     mortgageMonthlyYen: 0,
     educationMonthlyYen: 0,
+    independenceLivingReductionMonthlyYen: 0,
   };
   if (latestMonthKey === null) return empty;
   const endMonthKey =
@@ -100,6 +121,7 @@ function summarizeLookback(cashFlow, startMonthKey) {
   let spouseSalary = 0;
   let mortgage = 0;
   let education = 0;
+  let independenceTarget = 0;
   for (const entry of entries) {
     if (entry?.isTransfer) continue;
     const key = String(entry?.date ?? "").slice(0, 7);
@@ -117,6 +139,10 @@ function summarizeLookback(cashFlow, startMonthKey) {
     }
     if (amount < 0 && category.startsWith("住宅/ローン返済")) mortgage += -amount;
     if (amount < 0 && category === "教養・教育/学費") education += -amount;
+    // 娘の独立後に3人→2人で減る生活費カテゴリ（旧エンジンの逓減ルール）。
+    if (amount < 0 && INDEPENDENCE_REDUCTION_CATEGORIES.some((prefix) => category.startsWith(prefix))) {
+      independenceTarget += -amount;
+    }
   }
   return {
     windowStartMonthKey,
@@ -124,6 +150,10 @@ function summarizeLookback(cashFlow, startMonthKey) {
     spouseSalaryAnnualYen: spouseSalary,
     mortgageMonthlyYen: Math.round(mortgage / LOOKBACK_MONTHS),
     educationMonthlyYen: Math.round(education / LOOKBACK_MONTHS),
+    // 対象カテゴリは独立後に2/3になるため、減額分は月平均の1/3。
+    independenceLivingReductionMonthlyYen: Math.round(
+      independenceTarget / LOOKBACK_MONTHS / 3,
+    ),
   };
 }
 
@@ -157,9 +187,23 @@ export function buildSideFireInputs({ portfolio, incomeRows, cashFlow, now = new
 
   const lookback = summarizeLookback(cashFlow, startMonthKey);
 
+  // リスク資産（利回りと税金の対象）とその取得原価（含み益の算出用）。
+  const risk = portfolio?.holdings
+    ? riskAssetSummary(portfolio.holdings)
+    : { totalYen: 0, totalProfitYen: 0 };
+  const riskAssetsYen = risk.totalYen;
+  const riskCostBasisYen = risk.totalYen - risk.totalProfitYen;
+
+  // FIRE初年度の税・社会保険料の増加分は、前年の世帯年収の15%を
+  // 1万円単位に丸めたもの（旧エンジンの自動推計と同じ）。
+  const householdAnnualIncomeYen = userSalaryAnnualYen + lookback.spouseSalaryAnnualYen;
+  const postFireFirstYearExtraYen =
+    Math.round((householdAnnualIncomeYen * FIRST_YEAR_EXTRA_INCOME_RATIO) / 10000) * 10000;
+
   return {
     startMonthKey,
     userBirthDate: getUserBirthDate(),
+    totalAssetsYen,
     fireAssetsYen,
     userSalaryAnnualYen,
     userSalaryYear,
@@ -173,14 +217,24 @@ export function buildSideFireInputs({ portfolio, incomeRows, cashFlow, now = new
     spendingBasis: spendingYears.map((row) => ({ year: row.year, amount: row.cashOut })),
     mortgageMonthlyYen: lookback.mortgageMonthlyYen,
     educationMonthlyYen: lookback.educationMonthlyYen,
+    independenceLivingReductionMonthlyYen: lookback.independenceLivingReductionMonthlyYen,
     mortgagePayoffMonthKey: getMilestoneMonthKey("mortgage-payoff"),
     daughterIndependenceMonthKey: getMilestoneMonthKey("daughter-independence"),
+    riskAssetsYen,
+    riskCostBasisYen,
+    taxRateOnGains: TAX_RATE_ON_GAINS,
+    postFireExtraMonthlyYen: POST_FIRE_EXTRA_MONTHLY_YEN,
+    postFireFirstYearExtraYen,
+    retirementLumpSumYen: RETIREMENT_LUMP_SUM_YEN,
+    monthlyInvestmentSelfYen: getMonthlyInvestmentSelfYen(),
+    monthlyInvestmentSpouseYen:
+      getMonthlyInvestmentHouseholdYen() - getMonthlyInvestmentSelfYen(),
   };
 }
 
 // ---- 月次シミュレーション ----
 
-function monthlyNetFlowYen(inputs, monthKey, graduationMonthKey, sideAnnualIncomeYen, graduationAgeYears) {
+function monthlyIncomeYen(inputs, monthKey, graduationMonthKey, sideAnnualIncomeYen, graduationAgeYears) {
   const ageMonths = ageMonthsAt(inputs.userBirthDate, monthKey);
   let incomeYen = 0;
   if (monthKey < graduationMonthKey) {
@@ -195,14 +249,52 @@ function monthlyNetFlowYen(inputs, monthKey, graduationMonthKey, sideAnnualIncom
       incomeYen += calculateMonthlyPension(Math.floor(ageMonths / 12), graduationAgeYears);
     }
   }
-  let spendingYen = inputs.spendingAnnualYen / 12;
-  if (inputs.mortgagePayoffMonthKey && monthKey > inputs.mortgagePayoffMonthKey) {
-    spendingYen -= inputs.mortgageMonthlyYen;
+  return incomeYen;
+}
+
+/**
+ * その月の支出。住宅ローンは契約額で固定し、それ以外には支出の安全余裕と
+ * 物価上昇を掛ける。卒業後は追加支出（月額）と初年度の税・社会保険料の
+ * 増加分（12か月）が乗る。ローン完済・娘の独立で該当分が落ちる。
+ */
+function monthlySpendingYen(
+  inputs,
+  monthKey,
+  graduationMonthKey,
+  { inflationRate, spendingSafetyMarginRate },
+) {
+  const elapsedMonths = Math.max(0, monthsBetween(inputs.startMonthKey, monthKey));
+  const inflationFactor = Math.pow(1 + inflationRate, elapsedMonths / 12);
+  const baseMonthlyYen = inputs.spendingAnnualYen / 12;
+  const mortgageMonthlyYen = inputs.mortgageMonthlyYen || 0;
+  const educationMonthlyYen = inputs.educationMonthlyYen || 0;
+  const educationActive = !(
+    inputs.daughterIndependenceMonthKey && monthKey > inputs.daughterIndependenceMonthKey
+  );
+  // 独立後は学費が外れ、生活費カテゴリ（食費・通信費・衣服美容・日用品）が
+  // 2/3になる分だけ「その他」が減る。
+  const otherMonthlyYen = Math.max(
+    0,
+    baseMonthlyYen -
+      mortgageMonthlyYen -
+      educationMonthlyYen -
+      (educationActive ? 0 : inputs.independenceLivingReductionMonthlyYen || 0),
+  );
+  let spendingYen =
+    (otherMonthlyYen + (educationActive ? educationMonthlyYen : 0)) *
+    (1 + spendingSafetyMarginRate) *
+    inflationFactor;
+  const mortgageActive = !(
+    inputs.mortgagePayoffMonthKey && monthKey > inputs.mortgagePayoffMonthKey
+  );
+  if (mortgageActive) spendingYen += mortgageMonthlyYen;
+  if (monthKey >= graduationMonthKey) {
+    spendingYen += (inputs.postFireExtraMonthlyYen || 0) * inflationFactor;
+    if (monthsBetween(graduationMonthKey, monthKey) < 12) {
+      spendingYen += ((inputs.postFireFirstYearExtraYen || 0) / 12) * inflationFactor;
+    }
   }
-  if (inputs.daughterIndependenceMonthKey && monthKey > inputs.daughterIndependenceMonthKey) {
-    spendingYen -= inputs.educationMonthlyYen;
-  }
-  return incomeYen - spendingYen;
+  return spendingYen;
 }
 
 /**
@@ -215,8 +307,12 @@ export function simulateSideFirePlan(inputs, options) {
     graduationMonthKey,
     sideAnnualIncomeYen,
     annualReturnRate,
+    inflationRate = DEFAULT_INFLATION_RATE,
+    spendingSafetyMarginRate = DEFAULT_SPENDING_SAFETY_MARGIN_RATE,
     startMonthKey = inputs.startMonthKey,
     startAssetsYen = inputs.fireAssetsYen,
+    startRiskAssetsYen = null,
+    recordMonthly = false,
   } = options;
   const graduationAgeYears = Math.floor(
     ageMonthsAt(inputs.userBirthDate, graduationMonthKey) / 12,
@@ -228,30 +324,88 @@ export function simulateSideFirePlan(inputs, options) {
     SIMULATION_END_AGE * 12,
   );
 
-  let assetsYen = startAssetsYen;
+  // 資産を現金とリスク資産に分けて持つ。利回りはリスク資産にだけ付き、
+  // 不足分は現金→リスク資産の順に取り崩し、リスク資産の取り崩しでは
+  // 含み益の部分にだけ税金が掛かる。
+  const riskRatio =
+    inputs.riskAssetsYen == null
+      ? 1
+      : inputs.totalAssetsYen > 0
+        ? Math.min(1, Math.max(0, inputs.riskAssetsYen / inputs.totalAssetsYen))
+        : 0;
+  let riskYen =
+    startRiskAssetsYen != null
+      ? Math.min(startAssetsYen, Math.max(0, startRiskAssetsYen))
+      : startAssetsYen * riskRatio;
+  let cashYen = startAssetsYen - riskYen;
+  const costRatio = inputs.riskAssetsYen
+    ? (inputs.riskCostBasisYen ?? inputs.riskAssetsYen) / inputs.riskAssetsYen
+    : 1;
+  let costBasisYen = riskYen * costRatio;
+  const taxRate = inputs.taxRateOnGains ?? TAX_RATE_ON_GAINS;
+
   let monthKey = startMonthKey;
   let depletedMonthKey = null;
   let assetsAtGraduationYen = graduationMonthKey <= startMonthKey ? startAssetsYen : null;
+  const totalAssets = () => cashYen + riskYen;
   const yearly = [
     {
       monthKey: startMonthKey,
       age: ageMonthsAt(inputs.userBirthDate, startMonthKey) / 12,
-      assetsYen: Math.round(assetsYen),
+      assetsYen: Math.round(totalAssets()),
     },
   ];
+  const monthly = recordMonthly
+    ? [{ monthKey: startMonthKey, assetsYen: Math.round(totalAssets()) }]
+    : null;
 
   while (monthKey <= endMonthKey) {
-    if (monthKey === graduationMonthKey) assetsAtGraduationYen = assetsYen;
-    assetsYen += monthlyNetFlowYen(
-      inputs,
-      monthKey,
-      graduationMonthKey,
-      sideAnnualIncomeYen,
-      graduationAgeYears,
-    );
-    assetsYen *= 1 + monthlyRate;
+    if (monthKey === graduationMonthKey) {
+      // 卒業時点の資産は退職金の入金前に記録し、退職金は現金へ加える。
+      assetsAtGraduationYen = totalAssets();
+      cashYen += inputs.retirementLumpSumYen || 0;
+    }
+    const flowYen =
+      monthlyIncomeYen(inputs, monthKey, graduationMonthKey, sideAnnualIncomeYen, graduationAgeYears) -
+      monthlySpendingYen(inputs, monthKey, graduationMonthKey, {
+        inflationRate,
+        spendingSafetyMarginRate,
+      });
+    let shortfall = false;
+    if (flowYen >= 0) {
+      cashYen += flowYen;
+      if (monthKey < graduationMonthKey) {
+        // 勤務中は余剰を毎月の投資額までリスク資産へ回す（旧エンジンと同じ）。
+        const monthlyInvestmentYen =
+          (inputs.monthlyInvestmentSelfYen || 0) +
+          (monthKey <= inputs.spouseWorkEndMonthKey
+            ? inputs.monthlyInvestmentSpouseYen || 0
+            : 0);
+        const investedYen = Math.min(monthlyInvestmentYen, cashYen);
+        cashYen -= investedYen;
+        riskYen += investedYen;
+        costBasisYen += investedYen;
+      }
+    } else {
+      let neededYen = -flowYen;
+      const fromCashYen = Math.min(cashYen, neededYen);
+      cashYen -= fromCashYen;
+      neededYen -= fromCashYen;
+      if (neededYen > 0) {
+        const gainRatio =
+          riskYen > 0 ? Math.min(1, Math.max(0, (riskYen - costBasisYen) / riskYen)) : 0;
+        const taxFactor = gainRatio * taxRate;
+        const netYen = Math.min(neededYen, riskYen * (1 - taxFactor));
+        const grossYen = taxFactor >= 1 ? netYen : netYen / (1 - taxFactor);
+        riskYen = Math.max(0, riskYen - grossYen);
+        costBasisYen = Math.max(0, costBasisYen - grossYen * (1 - gainRatio));
+        neededYen -= netYen;
+        if (neededYen > 0) shortfall = true;
+      }
+    }
+    riskYen *= 1 + monthlyRate;
     const nextMonthKey = addMonthsToKey(monthKey, 1);
-    if (assetsYen < 0) {
+    if (shortfall) {
       depletedMonthKey = nextMonthKey;
       break;
     }
@@ -262,8 +416,11 @@ export function simulateSideFirePlan(inputs, options) {
       yearly.push({
         monthKey: nextMonthKey,
         age: ageMonths / 12,
-        assetsYen: Math.round(assetsYen),
+        assetsYen: Math.round(totalAssets()),
       });
+    }
+    if (monthly && nextMonthKey <= endMonthKey) {
+      monthly.push({ monthKey: nextMonthKey, assetsYen: Math.round(totalAssets()) });
     }
     monthKey = nextMonthKey;
   }
@@ -275,12 +432,21 @@ export function simulateSideFirePlan(inputs, options) {
       : null,
     assetsAtGraduationYen:
       assetsAtGraduationYen === null ? null : Math.round(assetsAtGraduationYen),
-    finalAssetsYen: Math.round(assetsYen),
+    finalAssetsYen: Math.round(totalAssets()),
     yearly,
+    monthly,
   };
 }
 
-function survives(inputs, graduationMonthKey, sideAnnualIncomeYen, annualReturnRate, startAssetsYen, startMonthKey) {
+function survives(
+  inputs,
+  graduationMonthKey,
+  sideAnnualIncomeYen,
+  annualReturnRate,
+  startAssetsYen,
+  startMonthKey,
+  safety = {},
+) {
   return (
     simulateSideFirePlan(inputs, {
       graduationMonthKey,
@@ -288,14 +454,21 @@ function survives(inputs, graduationMonthKey, sideAnnualIncomeYen, annualReturnR
       annualReturnRate,
       startAssetsYen,
       startMonthKey,
+      ...safety,
     }).depletedMonthKey === null
   );
 }
 
 // 卒業を遅らせるほど条件は良くなる（給与＞サイド収入＋年金のため単調）。
 // 100歳まで持つ最も早い卒業月を二分探索で求める。65歳卒業でも
-// 持たなければ null。
-function findEarliestGraduationMonthKey(inputs, sideAnnualIncomeYen, annualReturnRate) {
+// 持たなければ null。startAssetsYen は開始時点の資産（既定はFIRE対象資産）。
+export function findEarliestGraduationMonthKey(
+  inputs,
+  sideAnnualIncomeYen,
+  annualReturnRate,
+  startAssetsYen = inputs.fireAssetsYen,
+  safety = {},
+) {
   const startMonthKey = inputs.startMonthKey;
   const lastMonthKey = monthKeyAtAge(
     inputs.userBirthDate,
@@ -303,12 +476,24 @@ function findEarliestGraduationMonthKey(inputs, sideAnnualIncomeYen, annualRetur
     GRADUATION_SEARCH_END_AGE * 12,
   );
   const totalMonths = monthsBetween(startMonthKey, lastMonthKey);
-  if (!survives(inputs, lastMonthKey, sideAnnualIncomeYen, annualReturnRate)) return null;
+  if (!survives(inputs, lastMonthKey, sideAnnualIncomeYen, annualReturnRate, startAssetsYen, undefined, safety)) {
+    return null;
+  }
   let low = 0;
   let high = totalMonths;
   while (low < high) {
     const mid = Math.floor((low + high) / 2);
-    if (survives(inputs, addMonthsToKey(startMonthKey, mid), sideAnnualIncomeYen, annualReturnRate)) {
+    if (
+      survives(
+        inputs,
+        addMonthsToKey(startMonthKey, mid),
+        sideAnnualIncomeYen,
+        annualReturnRate,
+        startAssetsYen,
+        undefined,
+        safety,
+      )
+    ) {
       high = mid;
     } else {
       low = mid + 1;
@@ -317,11 +502,25 @@ function findEarliestGraduationMonthKey(inputs, sideAnnualIncomeYen, annualRetur
   return addMonthsToKey(startMonthKey, low);
 }
 
+// 勤務フェーズだけを回し、指定した月の開始時点の資産額を返す。
+export function projectAssetsAtMonth(
+  inputs,
+  { monthKey, annualReturnRate, startAssetsYen = inputs.fireAssetsYen, ...safety },
+) {
+  return simulateSideFirePlan(inputs, {
+    graduationMonthKey: monthKey,
+    sideAnnualIncomeYen: 0,
+    annualReturnRate,
+    startAssetsYen,
+    ...safety,
+  }).assetsAtGraduationYen;
+}
+
 // 50歳時点で卒業するために、その時点で必要な資産額。
 // 2億円でも持たなければ null。
-function findRequiredAssetsAtFifty(inputs, fiftyMonthKey, sideAnnualIncomeYen, annualReturnRate) {
+function findRequiredAssetsAtFifty(inputs, fiftyMonthKey, sideAnnualIncomeYen, annualReturnRate, safety) {
   const survivesWith = (assetsYen) =>
-    survives(inputs, fiftyMonthKey, sideAnnualIncomeYen, annualReturnRate, assetsYen, fiftyMonthKey);
+    survives(inputs, fiftyMonthKey, sideAnnualIncomeYen, annualReturnRate, assetsYen, fiftyMonthKey, safety);
   let high = 1;
   while (!survivesWith(high) && high < 200000000) high *= 2;
   if (!survivesWith(high)) return null;
@@ -338,24 +537,31 @@ function findRequiredAssetsAtFifty(inputs, fiftyMonthKey, sideAnnualIncomeYen, a
  * 1シナリオ分の結果。卒業時期の探索と、50歳卒業プランの
  * 判定・必要資産・資産推移をまとめて返す。
  */
-export function buildSideFireScenario(inputs, { sideAnnualIncomeYen, annualReturnRate }) {
+export function buildSideFireScenario(
+  inputs,
+  { sideAnnualIncomeYen, annualReturnRate, ...safety },
+) {
   const fiftyMonthKey = monthKeyAtAge(inputs.userBirthDate, inputs.startMonthKey, 50 * 12);
   const atFiftyPlan = simulateSideFirePlan(inputs, {
     graduationMonthKey: fiftyMonthKey,
     sideAnnualIncomeYen,
     annualReturnRate,
+    ...safety,
   });
   const requiredAssetsYen = findRequiredAssetsAtFifty(
     inputs,
     fiftyMonthKey,
     sideAnnualIncomeYen,
     annualReturnRate,
+    safety,
   );
   const projectedAssetsYen = atFiftyPlan.assetsAtGraduationYen;
   const earliestMonthKey = findEarliestGraduationMonthKey(
     inputs,
     sideAnnualIncomeYen,
     annualReturnRate,
+    inputs.fireAssetsYen,
+    safety,
   );
   return {
     annualIncomeYen: sideAnnualIncomeYen,
@@ -379,8 +585,8 @@ export function buildSideFireScenario(inputs, { sideAnnualIncomeYen, annualRetur
   };
 }
 
-export function buildSideFireScenarios(inputs, { annualReturnRate }) {
+export function buildSideFireScenarios(inputs, { annualReturnRate, ...safety }) {
   return SIDE_FIRE_SCENARIO_INCOMES_YEN.map((sideAnnualIncomeYen) =>
-    buildSideFireScenario(inputs, { sideAnnualIncomeYen, annualReturnRate }),
+    buildSideFireScenario(inputs, { sideAnnualIncomeYen, annualReturnRate, ...safety }),
   );
 }

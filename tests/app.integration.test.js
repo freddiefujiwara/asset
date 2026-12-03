@@ -6,7 +6,6 @@ import App from "@/App.vue";
 
 let portfolioStore;
 let uiStore;
-let fireSimulatorStore;
 let fetchPortfolioMock;
 
 vi.mock("@/stores/portfolio", () => ({
@@ -16,10 +15,6 @@ vi.mock("@/stores/portfolio", () => ({
 
 vi.mock("@/stores/ui", () => ({
   useUiStore: () => uiStore,
-}));
-
-vi.mock("@/stores/fireSimulator", () => ({
-  useFireSimulatorStore: () => fireSimulatorStore,
 }));
 
 function makeRouter(initialPath = "/") {
@@ -59,8 +54,6 @@ describe("App cross-screen integration", () => {
       togglePrivacy: vi.fn(),
       setPrivacySuspended: vi.fn(),
     });
-
-    fireSimulatorStore = reactive({});
 
     localStorage.clear();
   });

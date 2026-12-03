@@ -1,47 +1,33 @@
-import { computed, onMounted } from "vue";
-import { usePortfolioData } from "@/composables/usePortfolioData";
-import { usePortfolioStore } from "@/stores/portfolio";
-import { useFireBaseParams } from "@/features/fireSimulator/useFireBaseParams";
+import { computed } from "vue";
+import { useSideFireInputs } from "@/features/sideFire/useSideFireInputs";
 import { calculateAge, getUserBirthDate } from "@/domain/family";
 import {
   getProgressMilestones,
-  getSideFireAnnualIncomeYen,
   getUniversityFundYen,
+  hasFamilyConfig,
 } from "@/domain/familyConfig";
 import {
   buildAssetGoals,
   buildFireProgress,
   buildGoalChartData,
-  buildSideFireScenarios,
 } from "@/domain/progress";
-import { fireDate, formatMonths } from "@/features/fireSimulator/formatters";
-import { estimateGrossFromNetYen } from "@/domain/grossIncome";
+import { fireDate, formatMonths } from "@/features/sideFire/formatters";
 
 /**
- * FIRE進捗のビューモデル。進捗本体は FIRE計算画面（/fire）、
+ * FIRE進捗のビューモデル。進捗本体は FIRE画面（/fire）、
  * 推移グラフはバランスシート画面で使う。
- * 前提（利回り・生活費・収入・ローン等）はFIRE計算画面と共有の
- * fireSimulator ストアの既定値を使い、入力は持たない。
+ * 前提は新エンジン（domain/sideFire.js）の inputs に一本化し、
+ * 利回りは既定の年4%で固定する（/fire では3%/4%/5%を切り替えて見られる）。
  */
 export function useFireProgressViewModel() {
-  const { data, loading, error } = usePortfolioData();
-  const portfolioStore = usePortfolioStore();
+  const { data, loading, error, inputs } = useSideFireInputs();
 
-  // 前提パラメータの組み立てはホーム画面と共通（useFireBaseParams）。
-  const { baseParams, currentAge } = useFireBaseParams();
-
-  onMounted(() => {
-    // The progress assumptions (past-12-month living costs and
-    // income) are computed from every mfcf row, so a recent-scope
-    // dataset understates them. Upgrade to the full history like
-    // the cash flow and FIRE simulator screens do.
-    portfolioStore.ensureFullData();
-  });
+  const currentAge = computed(() =>
+    hasFamilyConfig() ? calculateAge(getUserBirthDate(), new Date()) : 0,
+  );
 
   const progress = computed(() =>
-    data.value
-      ? buildFireProgress({ portfolio: data.value, baseParams: baseParams.value })
-      : null,
+    inputs.value ? buildFireProgress({ inputs: inputs.value }) : null,
   );
 
   const describeRun = (run) => {
@@ -60,26 +46,6 @@ export function useFireProgressViewModel() {
 
   const sideProgress = computed(() => describeRun(progress.value?.side));
   const fullProgress = computed(() => describeRun(progress.value?.full));
-
-  // サイドFIREの収入別シナリオ（現在の前提＋年収300万・200万・100万円）。
-  const sideScenarios = computed(() => {
-    if (!data.value) return [];
-    const currentIncomeYen = getSideFireAnnualIncomeYen();
-    const incomesYen = [
-      currentIncomeYen,
-      ...[3000000, 2000000, 1000000].filter((yen) => yen !== currentIncomeYen),
-    ];
-    return buildSideFireScenarios({
-      portfolio: data.value,
-      baseParams: baseParams.value,
-      annualIncomesYen: incomesYen,
-    }).map(({ annualIncomeYen, run }) => ({
-      annualIncomeYen,
-      grossEstimateYen: estimateGrossFromNetYen(annualIncomeYen),
-      isCurrentPremise: annualIncomeYen === currentIncomeYen,
-      ...describeRun(run),
-    }));
-  });
 
   // 主指標の振り分け（ドメインの selectProgressFocus）。
   // サイドFIREが到達可能な水準になったら完全FIREが主指標に昇格する。
@@ -127,8 +93,8 @@ export function useFireProgressViewModel() {
 
   // 1億円目標（金融資産・純金融資産）の現在の達成度と見込み。
   const assetGoals = computed(() =>
-    data.value
-      ? buildAssetGoals({ portfolio: data.value, baseParams: baseParams.value })
+    inputs.value && data.value
+      ? buildAssetGoals({ inputs: inputs.value, portfolio: data.value })
       : null,
   );
 
@@ -161,16 +127,18 @@ export function useFireProgressViewModel() {
   );
 
   const milestones = computed(() =>
-    getProgressMilestones().map((milestone) => {
-      const [year, month] = milestone.monthKey.split("-").map(Number);
-      // 年齢はその月の末日時点（節目の月に到達する年齢）で出す。
-      const endOfMonth = new Date(year, month, 0);
-      return {
-        ...milestone,
-        dateLabel: `${year}年${month}月`,
-        ageLabel: `${calculateAge(getUserBirthDate(), endOfMonth)}歳`,
-      };
-    }),
+    hasFamilyConfig()
+      ? getProgressMilestones().map((milestone) => {
+          const [year, month] = milestone.monthKey.split("-").map(Number);
+          // 年齢はその月の末日時点（節目の月に到達する年齢）で出す。
+          const endOfMonth = new Date(year, month, 0);
+          return {
+            ...milestone,
+            dateLabel: `${year}年${month}月`,
+            ageLabel: `${calculateAge(getUserBirthDate(), endOfMonth)}歳`,
+          };
+        })
+      : [],
   );
 
   return {
@@ -179,7 +147,6 @@ export function useFireProgressViewModel() {
     progress,
     sideProgress,
     fullProgress,
-    sideScenarios,
     focus,
     bothReached,
     primaryProgress,

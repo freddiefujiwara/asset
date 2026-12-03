@@ -1,41 +1,25 @@
-import {
-  generateGrowthTable,
-  generateAnnualSimulation,
-  calculateFirePortfolio,
-  performFireSimulation,
-} from "./fire";
-import { calculateAge, getUserBirthDate } from "./family";
+import { calculateAge } from "./family";
 import {
   getSideFireAnnualIncomeYen,
   getUniversityFundYen,
+  getUserBirthDate,
 } from "./familyConfig";
+import {
+  DEFAULT_ANNUAL_RETURN_RATE,
+  addMonthsToKey,
+  findEarliestGraduationMonthKey,
+  monthsBetween,
+  projectAssetsAtMonth,
+  simulateSideFirePlan,
+} from "./sideFire";
 
-/**
- * FIRE進捗画面のドメインロジック。
- * 入力なし・見るだけの画面用に、既存のFIRE計算エンジン（generateGrowthTable）を
- * 既定の前提で回し、到達率・差額・到達見込みだけを取り出す。
- * 前提を変えた試算はFIRE計算画面の役割で、ここでは行わない。
- */
+// FIRE進捗（ホーム画面・バランスシート推移タブ・FIRE画面で共有）。
+// 計算はすべて新エンジン（domain/sideFire.js）に委ね、ここは
+// 「進捗表示の形に整える」ことだけを行う。旧エンジン時代の
+// パラメータ（baseParams）は廃止し、前提は sideFire の inputs に一本化した。
 
-/** 金融資産・純金融資産の目標額。 */
 export const ASSET_GOAL_YEN = 100000000;
 
-// 娘の大学資金とサイドFIREの前提年収は家族設定（familyConfig）から
-// 読む。FIRE対象資産 = 総資産 − 大学資金。
-
-/**
- * 主指標の振り分け。
- * サイドFIREが未到達の間はサイドFIREを主指標にする。サイドFIREが到達可能な
- * 水準（alreadyReached）に達したら、未達成の完全FIREを主指標に昇格させ、
- * サイドFIREは達成済みとして補助に回す。両方とも到達可能な水準なら
- * focus="both" で、主指標は置かない。
- * 「達成済み」は alreadyReached（到達まで0か月）で判定し、到達見込みが
- * 立たない（reached=false）場合は未達成として扱う。
- *
- * @param {{side?: object, full?: object}} runs buildFireProgress の各指標の結果
- * @returns {{focus: "side"|"full"|"both", primaryKind: string|null,
- *   secondaryKind: string|null, sideAchieved: boolean, fullAchieved: boolean}}
- */
 export function selectProgressFocus({ side, full } = {}) {
   const sideAchieved = Boolean(side?.alreadyReached);
   const fullAchieved = Boolean(full?.alreadyReached);
@@ -71,10 +55,18 @@ export function computeFireTargetAssetsYen(portfolio, universityFundYen = getUni
   return Math.max(0, totalAssetsYen - universityFundYen);
 }
 
-function summarizeRun(params, currentAssetsYen) {
-  const { table, fireReachedMonth } = generateGrowthTable(params);
-  const reached = fireReachedMonth >= 0 && fireReachedMonth < 1200;
-  if (!reached) {
+// 1シナリオ分の進捗表示。卒業できる最も早い月を到達点とし、
+// 必要資産は「その月に勤務フェーズで到達している資産額」とする
+// （到達率＝現在の資産 ÷ その額）。
+function summarizeScenarioRun(inputs, { annualIncomeYen, baseAssetsYen, annualReturnRate, ...safety }) {
+  const earliest = findEarliestGraduationMonthKey(
+    inputs,
+    annualIncomeYen,
+    annualReturnRate,
+    baseAssetsYen,
+    safety,
+  );
+  if (earliest === null) {
     return {
       reached: false,
       alreadyReached: false,
@@ -84,213 +76,61 @@ function summarizeRun(params, currentAssetsYen) {
       gapYen: null,
     };
   }
-  // 到達月が0（今すぐ到達可能）のとき、到達月の資産額には退職金の一括注入が
-  // 含まれて必要資産が膨らむため、必要資産は現在の資産額とみなす（到達率100%）。
-  if (fireReachedMonth === 0) {
+  const monthsToReach = monthsBetween(inputs.startMonthKey, earliest);
+  if (monthsToReach === 0) {
     return {
       reached: true,
       alreadyReached: true,
       monthsToReach: 0,
-      requiredAssetsYen: currentAssetsYen,
+      requiredAssetsYen: baseAssetsYen,
       progressRate: 1,
       gapYen: 0,
     };
   }
-  const firePoint = table.find((row) => row.month === fireReachedMonth);
-  const requiredAssetsYen = Math.round(firePoint?.assets ?? 0);
+  const requiredAssetsYen = projectAssetsAtMonth(inputs, {
+    monthKey: earliest,
+    annualReturnRate,
+    startAssetsYen: baseAssetsYen,
+    ...safety,
+  });
   return {
     reached: true,
     alreadyReached: false,
-    monthsToReach: fireReachedMonth,
+    monthsToReach,
     requiredAssetsYen,
-    progressRate: requiredAssetsYen > 0 ? currentAssetsYen / requiredAssetsYen : null,
-    gapYen: requiredAssetsYen - currentAssetsYen,
+    progressRate: requiredAssetsYen > 0 ? baseAssetsYen / requiredAssetsYen : null,
+    gapYen: requiredAssetsYen - baseAssetsYen,
   };
 }
 
 /**
- * @param {object} args
- * @param {object} args.portfolio 正規化済みポートフォリオ
- * @param {object} args.baseParams FIRE計算画面と同じ既定の前提
- *   （initialAssets / riskAssets はここで差し替えるので含めなくてよい）
- * @param {number} [args.universityFundYen]
- * @param {number} [args.sideFireAnnualIncomeYen]
+ * FIRE進捗の本体。サイドFIREはFIRE対象資産（大学資金を除く）、
+ * 完全FIREは総資産を土台にする。
  */
-// サイドFIREの計算。週3勤務の収入が続く分を、FIRE後の追加支出の
-// マイナスとしてエンジンに渡す（エンジンはFIRE後に定期収入が
-// ゼロになる前提のため、継続収入は支出側で相殺するのが既存の枠組みに合う）。
-function computeSideFireRun({ sharedParams, baseParams, fireTargetAssetsYen, sideFireAnnualIncomeYen }) {
-  const sideFireMonthlyIncomeYen = Math.round(sideFireAnnualIncomeYen / 12);
-  return summarizeRun(
-    {
-      ...sharedParams,
-      initialAssets: fireTargetAssetsYen,
-      postFireExtraExpense:
-        Number(baseParams?.postFireExtraExpense ?? 0) - sideFireMonthlyIncomeYen,
-    },
-    fireTargetAssetsYen,
-  );
-}
-
-/**
- * サイドFIREの収入別シナリオ。継続収入の前提だけを変えて、
- * それぞれの到達見込みを計算する。
- */
-export function buildSideFireScenarios({
-  portfolio,
-  baseParams,
-  universityFundYen = getUniversityFundYen(),
-  annualIncomesYen = [],
-}) {
-  const fireTargetAssetsYen = computeFireTargetAssetsYen(portfolio, universityFundYen);
-  const firePortfolio = calculateFirePortfolio(portfolio);
-  const riskAssetsYen = Math.min(firePortfolio.riskAssetsYen, fireTargetAssetsYen);
-  const sharedParams = { ...baseParams, riskAssets: riskAssetsYen };
-  return annualIncomesYen.map((annualIncomeYen) => ({
-    annualIncomeYen,
-    run: computeSideFireRun({
-      sharedParams,
-      baseParams,
-      fireTargetAssetsYen,
-      sideFireAnnualIncomeYen: annualIncomeYen,
-    }),
-  }));
-}
-
-/**
- * サイドFIREの収入別の資産推移。「今すぐサイドFIREに切り替えたら
- * 資産がどう推移するか」を、進捗画面の到達判定と同じ前提
- * （FIRE対象資産・継続収入は追加支出の相殺）で全期間分返す。
- * 進捗画面の数値を検証できるよう、推移そのものを見るための関数。
- */
-/**
- * サイドFIRE前提のシミュレーション引数。開始資産はFIRE対象資産にし、
- * 継続収入はエンジンに収入の入力がないため、FIRE後の追加支出から
- * 差し引く形で表現する。
- */
-function buildSideFireParams({ baseParams, fireTargetAssetsYen, riskAssetsYen, annualIncomeYen }) {
-  const sideFireMonthlyIncomeYen = Math.round(annualIncomeYen / 12);
-  return {
-    ...baseParams,
-    initialAssets: fireTargetAssetsYen,
-    riskAssets: riskAssetsYen,
-    postFireExtraExpense:
-      Number(baseParams?.postFireExtraExpense ?? 0) - sideFireMonthlyIncomeYen,
-  };
-}
-
-export function buildSideFireTrajectories({
-  portfolio,
-  baseParams,
-  universityFundYen = getUniversityFundYen(),
-  annualIncomesYen = [],
-}) {
-  const fireTargetAssetsYen = computeFireTargetAssetsYen(portfolio, universityFundYen);
-  const firePortfolio = calculateFirePortfolio(portfolio);
-  const riskAssetsYen = Math.min(firePortfolio.riskAssetsYen, fireTargetAssetsYen);
-  return annualIncomesYen.map((annualIncomeYen) => {
-    const params = buildSideFireParams({
-      baseParams,
-      fireTargetAssetsYen,
-      riskAssetsYen,
-      annualIncomeYen,
-    });
-    const { monthlyData } = performFireSimulation(params, {
-      forceFireMonth: 0,
-      recordMonthly: true,
-    });
-    const yearly = [];
-    let depletedAge = null;
-    monthlyData.forEach((point) => {
-      if (depletedAge === null && point.assets <= 0) {
-        depletedAge = Math.floor(point.age);
-      }
-      // 年に1点（各年の開始時点）だけを残して推移を軽くする。
-      if (point.month % 12 === 0) {
-        yearly.push({ age: Math.floor(point.age), assetsYen: Math.round(point.assets) });
-      }
-    });
-    const last = monthlyData[monthlyData.length - 1];
-    return {
-      annualIncomeYen,
-      yearly,
-      depletedAge,
-      finalAssetsYen: last ? Math.round(last.assets) : 0,
-    };
-  });
-}
-
-/**
- * サイドFIREの収入別の年齢別収支・資産推移。通常のシミュレーション引数を
- * そのまま使い、継続収入を FIRE 後の追加支出から差し引いた前提で
- * エンジンに到達月を探索させる。つまり「今すぐ切り替え」ではなく、
- * その収入でサイドFIREできる年齢まで通常勤務を続けた場合の推移。
- * switchAge はサイドFIREへ切り替えられる年齢（到達不能なら null）。
- */
-export function buildSideFireAnnualSimulations({
-  simulationParams,
-  annualIncomesYen = [],
-}) {
-  return annualIncomesYen.map((annualIncomeYen) => {
-    const sideFireMonthlyIncomeYen = Math.round(annualIncomeYen / 12);
-    const params = {
-      ...simulationParams,
-      postFireExtraExpense:
-        Number(simulationParams?.postFireExtraExpense ?? 0) - sideFireMonthlyIncomeYen,
-    };
-    const { fireReachedMonth } = performFireSimulation(params, {});
-    return {
-      annualIncomeYen,
-      switchAge:
-        fireReachedMonth >= 0
-          ? Math.floor(simulationParams.currentAge + fireReachedMonth / 12)
-          : null,
-      annualData: generateAnnualSimulation(params),
-    };
-  });
-}
-
 export function buildFireProgress({
-  portfolio,
-  baseParams,
-  universityFundYen = getUniversityFundYen(),
+  inputs,
   sideFireAnnualIncomeYen = getSideFireAnnualIncomeYen(),
+  annualReturnRate = DEFAULT_ANNUAL_RETURN_RATE,
+  ...safety
 }) {
-  const totalAssetsYen = Number(portfolio?.totals?.assetsYen ?? 0);
-  const fireTargetAssetsYen = computeFireTargetAssetsYen(portfolio, universityFundYen);
-  const firePortfolio = calculateFirePortfolio(portfolio);
-  // リスク資産の内訳は従来のFIRE計算（本人・妻の保有分）と同じ集計を使う。
-  // FIRE対象資産を超える場合は対象資産を上限にする。
-  const riskAssetsYen = Math.min(firePortfolio.riskAssetsYen, fireTargetAssetsYen);
-
-  const sharedParams = {
-    ...baseParams,
-    riskAssets: riskAssetsYen,
-  };
-
-  const side = computeSideFireRun({
-    sharedParams,
-    baseParams,
-    fireTargetAssetsYen,
-    sideFireAnnualIncomeYen,
+  const totalAssetsYen = inputs.totalAssetsYen;
+  const fireTargetAssetsYen = inputs.fireAssetsYen;
+  const universityFundYen = Math.max(0, totalAssetsYen - fireTargetAssetsYen);
+  const side = summarizeScenarioRun(inputs, {
+    annualIncomeYen: sideFireAnnualIncomeYen,
+    baseAssetsYen: fireTargetAssetsYen,
+    annualReturnRate,
+    ...safety,
   });
-
-  // 完全FIREの計算。FIRE計算画面の現在の表示と同じ前提・同じ資産範囲
-  // （本人・妻の合計、大学資金は差し引かない）で計算する。
-  const full = summarizeRun(
-    {
-      ...baseParams,
-      initialAssets: firePortfolio.totalAssetsYen,
-      riskAssets: firePortfolio.riskAssetsYen,
-    },
-    firePortfolio.totalAssetsYen,
-  );
-
+  const full = summarizeScenarioRun(inputs, {
+    annualIncomeYen: 0,
+    baseAssetsYen: totalAssetsYen,
+    annualReturnRate,
+    ...safety,
+  });
   return {
     totalAssetsYen,
-    // 完全FIREの対象資産（本人・妻の保有銘柄合計）。総資産（totals）とは
-    // 集計範囲の違いでわずかに異なる場合がある。
-    fullAssetsYen: firePortfolio.totalAssetsYen,
+    fullAssetsYen: totalAssetsYen,
     universityFundYen,
     fireTargetAssetsYen,
     sideFireAnnualIncomeYen,
@@ -321,19 +161,6 @@ function monthKeyToIndex(monthKey) {
   return parsed.year * 12 + (parsed.month - 1);
 }
 
-function indexToMonthKey(index) {
-  const year = Math.floor(index / 12);
-  const month = (index % 12) + 1;
-  return `${year}-${String(month).padStart(2, "0")}`;
-}
-
-function addMonthsToMonthKey(monthKey, months) {
-  const index = monthKeyToIndex(monthKey);
-  /* v8 ignore next -- defensive: callers only pass months that passed parseMonthKey */
-  if (index == null) return null;
-  return indexToMonthKey(index + months);
-}
-
 /**
  * スナップショットの月末時点の年齢。
  * 現在の年齢をそのまま使うと過去の時点ほど到達までの猶予を短く見積もるため、
@@ -346,95 +173,51 @@ export function ageAtSnapshotMonth(monthKey) {
   return calculateAge(getUserBirthDate(), new Date(parsed.year, parsed.month, 0));
 }
 
-/**
- * エンジンを1回回して到達までの月数だけを取り出す。
- * summarizeRun と同じ到達判定（0か月は到達可能な水準として扱う）。
- * 月次テーブルの記録を伴わない performFireSimulation を使うため軽い。
- */
-function estimateReach(params) {
-  const { fireReachedMonth } = performFireSimulation(params);
-  const reached = fireReachedMonth >= 0 && fireReachedMonth < 1200;
-  if (!reached) {
-    return { reached: false, alreadyReached: false, monthsToReach: null };
-  }
-  return {
-    reached: true,
-    alreadyReached: fireReachedMonth === 0,
-    monthsToReach: fireReachedMonth,
-  };
-}
-
-/**
- * スナップショットの月に時点を差し替えたエンジン入力を作る。
- * 差し替えるのは「その月時点の値」だけ（資産・リスク資産・年齢・生活費・収入）で、
- * 利回り・税率・月額投資・ローン完済月などの前提は現在の設定（baseParams）のまま。
- * 生活費・収入はスナップショットの12か月平均を使い、欠けている場合は現在の値に倒す。
- */
-function buildRetrospectiveParams({
-  snapshot,
-  baseParams,
-  initialAssetsYen,
-  riskAssetsYen,
-  postFireExtraExpenseAdjustmentYen = 0,
-}) {
-  return {
-    ...baseParams,
-    initialAssets: initialAssetsYen,
-    riskAssets: riskAssetsYen,
-    /* v8 ignore next -- defensive: snapshot months are pre-filtered by parseMonthKey */
-    currentAge: ageAtSnapshotMonth(snapshot.month) ?? baseParams.currentAge,
-    monthlyExpense:
-      snapshot.livingCost12mAvgYen > 0
-        ? snapshot.livingCost12mAvgYen
-        : baseParams.monthlyExpense,
-    monthlyIncome:
-      snapshot.income12mAvgYen > 0
-        ? snapshot.income12mAvgYen
-        : baseParams.monthlyIncome,
-    postFireExtraExpense:
-      Number(baseParams?.postFireExtraExpense ?? 0) + postFireExtraExpenseAdjustmentYen,
-  };
-}
-
-function projectAtSnapshot(snapshot, { baseParams, universityFundYen, sideFireAnnualIncomeYen }) {
-  const totalAssetsYen = Math.max(0, Number(snapshot?.totalAssetsYen ?? 0));
-  const snapshotRiskAssetsYen = Math.max(0, Number(snapshot?.riskAssetsYen ?? 0));
+function projectAtSnapshot(row, { inputs, sideFireAnnualIncomeYen, annualReturnRate, ...safety }) {
+  const totalAssetsYen = Math.max(0, Number(row?.totalAssetsYen ?? 0));
+  const universityFundYen = Math.max(0, inputs.totalAssetsYen - inputs.fireAssetsYen);
   const fireTargetAssetsYen = Math.max(0, totalAssetsYen - universityFundYen);
-
-  const toProjection = (reach) => ({
-    ...reach,
-    // 到達可能な水準の月は、その月自体を到達見込みとする。
-    projectedMonth: reach.reached
-      ? addMonthsToMonthKey(snapshot.month, reach.monthsToReach)
-      : null,
-  });
-
-  // サイドFIRE（buildFireProgress と同じ資産範囲・継続収入の相殺）。
-  const side = toProjection(
-    estimateReach(
-      buildRetrospectiveParams({
-        snapshot,
-        baseParams,
-        initialAssetsYen: fireTargetAssetsYen,
-        riskAssetsYen: Math.min(snapshotRiskAssetsYen, fireTargetAssetsYen),
-        postFireExtraExpenseAdjustmentYen: -Math.round(sideFireAnnualIncomeYen / 12),
-      }),
-    ),
-  );
-
-  // 完全FIRE（大学資金を差し引かない資産範囲）。
-  const full = toProjection(
-    estimateReach(
-      buildRetrospectiveParams({
-        snapshot,
-        baseParams,
-        initialAssetsYen: totalAssetsYen,
-        riskAssetsYen: Math.min(snapshotRiskAssetsYen, totalAssetsYen),
-      }),
-    ),
-  );
-
-  return { month: snapshot.month, fireTargetAssetsYen, side, full };
+  // その月の実績（12か月平均の生活費・収入）があれば差し替える。
+  // 収入は世帯合算のため、差し替えた場合は妻の給与を二重に数えない。
+  const retroInputs = {
+    ...inputs,
+    startMonthKey: row.month,
+    totalAssetsYen,
+    fireAssetsYen: fireTargetAssetsYen,
+    riskAssetsYen:
+      inputs.totalAssetsYen > 0
+        ? (inputs.riskAssetsYen || 0) * (totalAssetsYen / inputs.totalAssetsYen)
+        : 0,
+    spendingAnnualYen:
+      row?.livingCost12mAvgYen > 0 ? row.livingCost12mAvgYen * 12 : inputs.spendingAnnualYen,
+    userSalaryAnnualYen:
+      row?.income12mAvgYen > 0 ? row.income12mAvgYen * 12 : inputs.userSalaryAnnualYen,
+    spouseSalaryAnnualYen: row?.income12mAvgYen > 0 ? 0 : inputs.spouseSalaryAnnualYen,
+  };
+  const toProjection = (annualIncomeYen, baseAssetsYen) => {
+    const earliest = findEarliestGraduationMonthKey(
+      retroInputs,
+      annualIncomeYen,
+      annualReturnRate,
+      baseAssetsYen,
+      safety,
+    );
+    if (earliest === null) {
+      return { reached: false, alreadyReached: false, monthsToReach: null, projectedMonth: null };
+    }
+    return {
+      reached: true,
+      alreadyReached: earliest === row.month,
+      monthsToReach: monthsBetween(row.month, earliest),
+      projectedMonth: earliest,
+    };
+  };
+  return {
+    month: row.month,
+    fireTargetAssetsYen,
+    side: toProjection(sideFireAnnualIncomeYen, fireTargetAssetsYen),
+    full: toProjection(0, totalAssetsYen),
+  };
 }
 
 /**
@@ -460,14 +243,15 @@ function projectionDeltaMonths(previous, latest) {
 export function buildProjectionTrend(
   snapshots,
   {
-    baseParams,
-    universityFundYen = getUniversityFundYen(),
+    inputs,
     sideFireAnnualIncomeYen = getSideFireAnnualIncomeYen(),
+    annualReturnRate = DEFAULT_ANNUAL_RETURN_RATE,
+    ...safety
   } = {},
 ) {
   const rows = sortedSnapshotRows(snapshots);
   const points = rows.map((row) =>
-    projectAtSnapshot(row, { baseParams, universityFundYen, sideFireAnnualIncomeYen }),
+    projectAtSnapshot(row, { inputs, sideFireAnnualIncomeYen, annualReturnRate, ...safety }),
   );
   const hasTrend = points.length >= 2;
   const previous = points[points.length - 2];
@@ -480,11 +264,6 @@ export function buildProjectionTrend(
       full: hasTrend ? projectionDeltaMonths(previous?.full, latest?.full) : null,
     },
   };
-}
-
-/** 現在の月キー（YYYY-MM）。 */
-function currentMonthKey(now = new Date()) {
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 }
 
 /**
@@ -516,55 +295,66 @@ export function projectLiabilitiesYen({
 }
 
 /**
- * 資産目標（金融資産・純金融資産）の見込み計算の中核。
- * FIREエンジンの蓄積フェーズ（リタイアせず働き続ける前提）をそのまま使い、
- * 総資産と純資産（総資産−負債の近似推移）が目標額を最初に超える月を探す。
+ * 現在の資産から、金融資産1億円・純金融資産1億円の達成度と見込みを作る。
+ * 推移は新エンジンの勤務フェーズ（卒業しない前提の蓄積）で作り、
+ * 純資産は負債の近似推移を差し引く。
  */
-function projectAssetGoals({ totalAssetsYen, liabilitiesYen, riskAssetsYen, params, startMonthKey }) {
-  const goalYen = ASSET_GOAL_YEN;
-  const totalMonths = (100 - Number(params.currentAge || 40)) * 12;
-  const { monthlyData } = performFireSimulation(
-    { ...params, initialAssets: totalAssetsYen, riskAssets: riskAssetsYen },
-    { forceFireMonth: totalMonths, recordMonthly: true },
-  );
-  const liabilitiesAt = (monthOffset) =>
-    projectLiabilitiesYen({
-      currentLiabilitiesYen: liabilitiesYen,
-      mortgageMonthlyPayment: params.mortgageMonthlyPayment,
-      mortgagePayoffDate: params.mortgagePayoffDate,
-      startMonthKey,
-      monthOffset,
-    });
-
-  const series = monthlyData.map((row) => {
-    const liabilities = liabilitiesAt(row.month);
+export function buildAssetGoals({
+  inputs,
+  portfolio,
+  annualReturnRate = DEFAULT_ANNUAL_RETURN_RATE,
+  ...safety
+}) {
+  const totalAssetsYen = Number(portfolio?.totals?.assetsYen ?? 0);
+  const liabilitiesYen = Number(portfolio?.totals?.liabilitiesYen ?? 0);
+  const startMonthKey = inputs.startMonthKey;
+  const plan = simulateSideFirePlan(inputs, {
+    // 卒業月をはるか先に置き、勤務フェーズの蓄積だけを回す。
+    graduationMonthKey: addMonthsToKey(startMonthKey, 1200),
+    sideAnnualIncomeYen: 0,
+    annualReturnRate,
+    startAssetsYen: totalAssetsYen,
+    recordMonthly: true,
+    ...safety,
+  });
+  const monthly = plan.monthly;
+  const series = monthly.map((point, index) => {
+    const liabilities = Math.round(
+      projectLiabilitiesYen({
+        currentLiabilitiesYen: liabilitiesYen,
+        mortgageMonthlyPayment: inputs.mortgageMonthlyYen,
+        mortgagePayoffDate: inputs.mortgagePayoffMonthKey,
+        startMonthKey,
+        monthOffset: index,
+      }),
+    );
     return {
-      monthOffset: row.month,
-      monthKey: addMonthsToMonthKey(startMonthKey, row.month),
-      totalAssetsYen: Math.round(row.assets),
-      liabilitiesYen: Math.round(liabilities),
-      netAssetsYen: Math.round(row.assets - liabilities),
+      monthOffset: index,
+      monthKey: point.monthKey,
+      totalAssetsYen: point.assetsYen,
+      liabilitiesYen: liabilities,
+      netAssetsYen: point.assetsYen - liabilities,
     };
   });
 
   const summarize = (currentYen, pick) => {
-    const reachedIndex = series.findIndex((row) => pick(row) >= goalYen);
-    if (currentYen >= goalYen) {
+    if (currentYen >= ASSET_GOAL_YEN) {
       return {
         reached: true,
         alreadyReached: true,
         monthsToReach: 0,
         projectedMonth: startMonthKey,
-        progressRate: currentYen / goalYen,
+        progressRate: currentYen / ASSET_GOAL_YEN,
       };
     }
+    const reachedIndex = series.findIndex((row) => pick(row) >= ASSET_GOAL_YEN);
     if (reachedIndex < 0) {
       return {
         reached: false,
         alreadyReached: false,
         monthsToReach: null,
         projectedMonth: null,
-        progressRate: currentYen / goalYen,
+        progressRate: currentYen / ASSET_GOAL_YEN,
       };
     }
     return {
@@ -572,13 +362,13 @@ function projectAssetGoals({ totalAssetsYen, liabilitiesYen, riskAssetsYen, para
       alreadyReached: false,
       monthsToReach: reachedIndex,
       projectedMonth: series[reachedIndex].monthKey,
-      progressRate: currentYen / goalYen,
+      progressRate: currentYen / ASSET_GOAL_YEN,
     };
   };
 
   const netAssetsYen = totalAssetsYen - liabilitiesYen;
   return {
-    goalYen,
+    goalYen: ASSET_GOAL_YEN,
     totalAssetsYen,
     liabilitiesYen,
     netAssetsYen,
@@ -586,25 +376,6 @@ function projectAssetGoals({ totalAssetsYen, liabilitiesYen, riskAssetsYen, para
     net: summarize(netAssetsYen, (row) => row.netAssetsYen),
     series,
   };
-}
-
-/**
- * 現在の資産から、金融資産1億円・純金融資産1億円の達成度と見込みを作る。
- * 対象資産は画面の「総資産」（totals）とし、リスク資産の内訳は完全FIREと
- * 同じ集計（calculateFirePortfolio）を使う。
- */
-export function buildAssetGoals({ portfolio, baseParams }) {
-  const totalAssetsYen = Number(portfolio?.totals?.assetsYen ?? 0);
-  const liabilitiesYen = Number(portfolio?.totals?.liabilitiesYen ?? 0);
-  const firePortfolio = calculateFirePortfolio(portfolio);
-  const riskAssetsYen = Math.min(firePortfolio.riskAssetsYen, totalAssetsYen);
-  return projectAssetGoals({
-    totalAssetsYen,
-    liabilitiesYen,
-    riskAssetsYen,
-    params: { ...baseParams },
-    startMonthKey: currentMonthKey(),
-  });
 }
 
 /**

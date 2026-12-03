@@ -8,8 +8,10 @@ import {
   buildSideFireInputs,
   buildSideFireScenario,
   buildSideFireScenarios,
+  findEarliestGraduationMonthKey,
   monthKeyOf,
   monthsBetween,
+  projectAssetsAtMonth,
   simulateSideFirePlan,
 } from "./sideFire";
 
@@ -62,6 +64,8 @@ describe("simulateSideFirePlan", () => {
       graduationMonthKey: "2030-01",
       sideAnnualIncomeYen: 6000000,
       annualReturnRate: 0,
+      inflationRate: 0,
+      spendingSafetyMarginRate: 0,
     });
     expect(result.assetsAtGraduationYen).toBe(50000000);
     expect(result.yearly[0]).toEqual({ monthKey: "2030-01", age: 50, assetsYen: 50000000 });
@@ -74,7 +78,13 @@ describe("simulateSideFirePlan", () => {
   it("reports the depletion month and age when spending drains the assets", () => {
     const result = simulateSideFirePlan(
       { ...baseInputs, fireAssetsYen: 6200000 },
-      { graduationMonthKey: "2030-01", sideAnnualIncomeYen: 0, annualReturnRate: 0 },
+      {
+        graduationMonthKey: "2030-01",
+        sideAnnualIncomeYen: 0,
+        annualReturnRate: 0,
+        inflationRate: 0,
+        spendingSafetyMarginRate: 0,
+      },
     );
     // 月50万円の支出（ローン・学費の軽減前）で13か月目に尽きる。
     expect(result.depletedMonthKey).toBe("2031-02");
@@ -150,6 +160,266 @@ describe("simulateSideFirePlan", () => {
     );
     expect(result.assetsAtGraduationYen).toBeNull();
   });
+
+  it("records monthly balances only when asked", () => {
+    const plain = simulateSideFirePlan(baseInputs, {
+      graduationMonthKey: "2030-01",
+      sideAnnualIncomeYen: 6000000,
+      annualReturnRate: 0,
+      inflationRate: 0,
+      spendingSafetyMarginRate: 0,
+    });
+    expect(plain.monthly).toBeNull();
+    const recorded = simulateSideFirePlan(baseInputs, {
+      graduationMonthKey: "2030-01",
+      sideAnnualIncomeYen: 6000000,
+      annualReturnRate: 0,
+      inflationRate: 0,
+      spendingSafetyMarginRate: 0,
+      recordMonthly: true,
+    });
+    expect(recorded.monthly[0]).toEqual({ monthKey: "2030-01", assetsYen: 50000000 });
+    expect(recorded.monthly[1].monthKey).toBe("2030-02");
+    // 50歳から100歳の誕生月まで、開始月を含めて601点。
+    expect(recorded.monthly).toHaveLength(601);
+  });
+});
+
+describe("safety assumptions (inflation, margin, tax, post-FIRE extras, lump sum)", () => {
+  const flatInputs = {
+    ...baseInputs,
+    fireAssetsYen: 100000000,
+    totalAssetsYen: 100000000,
+    mortgageMonthlyYen: 0,
+    educationMonthlyYen: 0,
+    mortgagePayoffMonthKey: null,
+    daughterIndependenceMonthKey: null,
+  };
+  const noSafety = { inflationRate: 0, spendingSafetyMarginRate: 0 };
+
+  it("drains assets faster with inflation and the spending safety margin", () => {
+    const base = simulateSideFirePlan(flatInputs, {
+      graduationMonthKey: "2030-01",
+      sideAnnualIncomeYen: 0,
+      annualReturnRate: 0,
+      recordMonthly: true,
+      ...noSafety,
+    });
+    const withSafety = simulateSideFirePlan(flatInputs, {
+      graduationMonthKey: "2030-01",
+      sideAnnualIncomeYen: 0,
+      annualReturnRate: 0,
+      recordMonthly: true,
+    });
+    // 10年後（年金開始前）の残高で比べる。
+    expect(withSafety.monthly[120].assetsYen).toBeLessThan(base.monthly[120].assetsYen);
+  });
+
+  it("adds the post-FIRE extra expense and the first-year spike for 12 months", () => {
+    const inputs = {
+      ...flatInputs,
+      fireAssetsYen: 10000000,
+      totalAssetsYen: 10000000,
+      spendingAnnualYen: 0,
+      postFireExtraMonthlyYen: 60000,
+      postFireFirstYearExtraYen: 1200000,
+    };
+    const result = simulateSideFirePlan(inputs, {
+      graduationMonthKey: "2030-01",
+      sideAnnualIncomeYen: 0,
+      annualReturnRate: 0,
+      recordMonthly: true,
+      ...noSafety,
+    });
+    // 12か月で 追加支出 6万円×12 ＋ 初年度分 120万円 ＝ 192万円の取り崩し。
+    expect(result.monthly[12].assetsYen).toBe(10000000 - 1920000);
+    // 13か月目以降は初年度分が消え、追加支出だけが残る。
+    expect(result.monthly[13].assetsYen).toBe(10000000 - 1920000 - 60000);
+  });
+
+  it("injects the retirement lump sum into cash at graduation", () => {
+    const inputs = {
+      ...flatInputs,
+      fireAssetsYen: 10000000,
+      totalAssetsYen: 10000000,
+      spendingAnnualYen: 0,
+      retirementLumpSumYen: 5000000,
+    };
+    const result = simulateSideFirePlan(inputs, {
+      graduationMonthKey: "2030-01",
+      sideAnnualIncomeYen: 0,
+      annualReturnRate: 0,
+      recordMonthly: true,
+      ...noSafety,
+    });
+    // 卒業時点の資産は退職金を含まず、その翌月から残高に乗る。
+    expect(result.assetsAtGraduationYen).toBe(10000000);
+    expect(result.monthly[1].assetsYen).toBe(15000000);
+  });
+
+  it("taxes only the gain portion when withdrawing from risk assets", () => {
+    const inputs = {
+      ...flatInputs,
+      fireAssetsYen: 1200000,
+      totalAssetsYen: 1200000,
+      riskAssetsYen: 1200000,
+      riskCostBasisYen: 0, // 全額が含み益
+      spendingAnnualYen: 1200000,
+    };
+    const withTax = simulateSideFirePlan(inputs, {
+      graduationMonthKey: "2030-01",
+      sideAnnualIncomeYen: 0,
+      annualReturnRate: 0,
+      ...noSafety,
+    });
+    const withoutTax = simulateSideFirePlan(
+      { ...inputs, taxRateOnGains: 0 },
+      {
+        graduationMonthKey: "2030-01",
+        sideAnnualIncomeYen: 0,
+        annualReturnRate: 0,
+        ...noSafety,
+      },
+    );
+    // 税金なしなら12か月持つが、含み益への課税で手取りが目減りし早く尽きる。
+    expect(withTax.depletedMonthKey).toBe("2030-11");
+    expect(withoutTax.depletedMonthKey).toBe("2031-02");
+    // 取得原価が不明な場合は、全額が原価（課税対象の含み益なし）として扱う。
+    const unknownBasis = simulateSideFirePlan(
+      { ...inputs, riskCostBasisYen: undefined },
+      {
+        graduationMonthKey: "2030-01",
+        sideAnnualIncomeYen: 0,
+        annualReturnRate: 0,
+        ...noSafety,
+      },
+    );
+    expect(unknownBasis.depletedMonthKey).toBe("2031-02");
+  });
+
+  it("honours a starting risk-assets override and a zero total-assets base", () => {
+    const inputs = {
+      ...flatInputs,
+      fireAssetsYen: 10000000,
+      totalAssetsYen: 0,
+      riskAssetsYen: 8000000,
+      riskCostBasisYen: 8000000,
+      spendingAnnualYen: 0,
+    };
+    const result = simulateSideFirePlan(inputs, {
+      graduationMonthKey: "2030-01",
+      sideAnnualIncomeYen: 0,
+      annualReturnRate: 0.12,
+      startRiskAssetsYen: 5000000,
+      recordMonthly: true,
+      ...noSafety,
+    });
+    // 開始リスク資産の指定（500万円）だけが増え、残りの現金500万円は不変。
+    expect(result.monthly[12].assetsYen).toBe(10600000);
+    // 指定が開始資産を超える場合は開始資産で頭打ち、負の場合は0になる。
+    const capped = simulateSideFirePlan(inputs, {
+      graduationMonthKey: "2030-01",
+      sideAnnualIncomeYen: 0,
+      annualReturnRate: 0.12,
+      startRiskAssetsYen: 999999999,
+      recordMonthly: true,
+      ...noSafety,
+    });
+    expect(capped.monthly[12].assetsYen).toBe(11200000);
+    const floored = simulateSideFirePlan(inputs, {
+      graduationMonthKey: "2030-01",
+      sideAnnualIncomeYen: 0,
+      annualReturnRate: 0.12,
+      startRiskAssetsYen: -1,
+      recordMonthly: true,
+      ...noSafety,
+    });
+    expect(floored.monthly[12].assetsYen).toBe(10000000);
+  });
+
+  it("depletes immediately when the tax factor reaches 100%", () => {
+    const inputs = {
+      ...flatInputs,
+      fireAssetsYen: 1200000,
+      totalAssetsYen: 1200000,
+      riskAssetsYen: 1200000,
+      riskCostBasisYen: 0,
+      taxRateOnGains: 1,
+      spendingAnnualYen: 1200000,
+    };
+    const result = simulateSideFirePlan(inputs, {
+      graduationMonthKey: "2030-01",
+      sideAnnualIncomeYen: 0,
+      annualReturnRate: 0,
+      ...noSafety,
+    });
+    // 含み益への課税が100%なら、リスク資産から手取りを取り出せない。
+    expect(result.depletedMonthKey).toBe("2030-02");
+  });
+
+  it("reduces living costs by a third of the target categories after independence", () => {
+    const inputs = {
+      ...flatInputs,
+      fireAssetsYen: 10000000,
+      totalAssetsYen: 10000000,
+      spendingAnnualYen: 360000,
+      independenceLivingReductionMonthlyYen: 10000,
+      daughterIndependenceMonthKey: "2030-06",
+    };
+    const result = simulateSideFirePlan(inputs, {
+      graduationMonthKey: "2030-01",
+      sideAnnualIncomeYen: 0,
+      annualReturnRate: 0,
+      recordMonthly: true,
+      ...noSafety,
+    });
+    // 独立月（2030-06）までは月3万円、翌月からは月2万円の取り崩し。
+    expect(result.monthly[6].assetsYen).toBe(10000000 - 30000 * 6);
+    expect(result.monthly[7].assetsYen).toBe(10000000 - 30000 * 6 - 20000);
+  });
+
+  it("applies returns only to the risk-asset portion", () => {
+    const inputs = {
+      ...flatInputs,
+      fireAssetsYen: 10000000,
+      totalAssetsYen: 10000000,
+      riskAssetsYen: 5000000,
+      riskCostBasisYen: 5000000,
+      spendingAnnualYen: 0,
+    };
+    const result = simulateSideFirePlan(inputs, {
+      graduationMonthKey: "2030-01",
+      sideAnnualIncomeYen: 0,
+      annualReturnRate: 0.12,
+      recordMonthly: true,
+      ...noSafety,
+    });
+    // 現金500万円は増えず、リスク資産500万円だけが12%増える。
+    expect(result.monthly[12].assetsYen).toBe(10600000);
+  });
+});
+
+describe("graduation search helpers", () => {
+  it("projects assets at a future month from the work phase alone", () => {
+    // 月+50万円（給与100万円−支出50万円、妻の給与は2027年で終了済み）×12か月。
+    expect(
+      projectAssetsAtMonth(baseInputs, {
+        monthKey: "2031-01",
+        annualReturnRate: 0,
+        inflationRate: 0,
+        spendingSafetyMarginRate: 0,
+      }),
+    ).toBe(56000000);
+  });
+
+  it("accepts a starting-assets override for the earliest graduation search", () => {
+    const noSafety = { inflationRate: 0, spendingSafetyMarginRate: 0 };
+    const withDefault = findEarliestGraduationMonthKey(baseInputs, 0, 0, 50000000, noSafety);
+    const withSmaller = findEarliestGraduationMonthKey(baseInputs, 0, 0, 10000000, noSafety);
+    expect(withDefault).not.toBeNull();
+    // 開始資産が少ないほど卒業は遅くなる（または不可能になる）。
+    expect(withSmaller === null || withSmaller > withDefault).toBe(true);
+  });
 });
 
 describe("buildSideFireScenario", () => {
@@ -157,6 +427,8 @@ describe("buildSideFireScenario", () => {
     const scenario = buildSideFireScenario(baseInputs, {
       sideAnnualIncomeYen: 4000000,
       annualReturnRate: 0.04,
+      inflationRate: 0,
+      spendingSafetyMarginRate: 0,
     });
     expect(scenario.earliestGraduation).toEqual({
       monthKey: "2030-01",
@@ -177,7 +449,9 @@ describe("buildSideFireScenario", () => {
     expect(scenario.earliestGraduation).toBeNull();
     expect(scenario.atFifty.survives).toBe(false);
     expect(scenario.atFifty.depletionAge).not.toBeNull();
-    expect(scenario.atFifty.requiredAssetsYen).toBeGreaterThan(0);
+    // 物価上昇込みでは、探索上限の2億円でも持たない。
+    expect(scenario.atFifty.requiredAssetsYen).toBeNull();
+    expect(scenario.atFifty.coverageRate).toBeNull();
   });
 
   it("returns null required assets when no realistic amount sustains the plan", () => {
@@ -223,10 +497,12 @@ describe("buildSideFireInputs", () => {
       cashFlow.push(salaryEntry(key, 140000));
       cashFlow.push({ date: key, amount: -61000, name: "住宅ローン", category: "住宅/ローン返済", isTransfer: false });
       cashFlow.push({ date: key, amount: -100000, name: "学費", category: "教養・教育/学費", isTransfer: false });
+      cashFlow.push({ date: key, amount: -30000, name: "食料品", category: "食費/食料品", isTransfer: false });
     }
     cashFlow.push(salaryEntry("2025-12-05", 140000));
     cashFlow.push({ date: "2025-12-05", amount: -61000, name: "住宅ローン", category: "住宅/ローン返済", isTransfer: false });
     cashFlow.push({ date: "2025-12-05", amount: -100000, name: "学費", category: "教養・教育/学費", isTransfer: false });
+    cashFlow.push({ date: "2025-12-05", amount: -30000, name: "食料品", category: "食費/食料品", isTransfer: false });
     cashFlow.push(salaryEntry("2026-08-10", 100000, { name: "賞与 イオンリテ-ル(カ", category: "収入/一時所得" }));
     // 対象外: 振替、期間外、雇用主の異なる収入、書籍（学費でない教育費）。
     cashFlow.push(salaryEntry("2026-05-05", 999999, { isTransfer: true }));
@@ -235,13 +511,22 @@ describe("buildSideFireInputs", () => {
     cashFlow.push({ date: "2026-05-05", amount: -3000, name: "書籍", category: "教養・教育/書籍", isTransfer: false });
 
     const inputs = buildSideFireInputs({
-      portfolio: { totals: { assetsYen: 20000000 } },
+      portfolio: {
+        totals: { assetsYen: 20000000 },
+        holdings: {
+          stocks: [{ 評価額: "1000000", 評価損益: "250000" }],
+          funds: [],
+          pensions: [],
+          crypto: [],
+        },
+      },
       incomeRows,
       cashFlow,
       now: new Date(2026, 11, 4),
     });
 
     expect(inputs.startMonthKey).toBe("2026-12");
+    expect(inputs.totalAssetsYen).toBe(20000000);
     expect(inputs.fireAssetsYen).toBe(11000000); // 総資産 − 大学資金（ダミー設定 900万円）
     expect(inputs.userSalaryAnnualYen).toBe(11000000);
     expect(inputs.userSalaryYear).toBe(2025);
@@ -251,10 +536,22 @@ describe("buildSideFireInputs", () => {
     expect(inputs.spouseSalaryAnnualYen).toBe(140000 * 12 + 100000);
     expect(inputs.mortgageMonthlyYen).toBe(61000);
     expect(inputs.educationMonthlyYen).toBe(100000);
+    // 食費 月3万円 → 独立後の逓減分はその1/3。
+    expect(inputs.independenceLivingReductionMonthlyYen).toBe(10000);
     expect(inputs.mortgagePayoffMonthKey).toBe("2044-06");
     expect(inputs.daughterIndependenceMonthKey).toBe("2039-04");
     expect(inputs.spouseWorkEndMonthKey).toBe("2027-12");
     expect(inputs.userBirthDate).toBe("1980-01-01");
+    // リスク資産と取得原価（含み益25万円）、安全策の前提も実績から組み立てる。
+    expect(inputs.riskAssetsYen).toBe(1000000);
+    expect(inputs.riskCostBasisYen).toBe(750000);
+    expect(inputs.taxRateOnGains).toBe(0.20315);
+    expect(inputs.postFireExtraMonthlyYen).toBe(60000);
+    // 世帯年収（1100万円＋178万円）の15%を1万円単位に丸める。
+    expect(inputs.postFireFirstYearExtraYen).toBe(1920000);
+    expect(inputs.retirementLumpSumYen).toBe(5000000);
+    expect(inputs.monthlyInvestmentSelfYen).toBe(310000);
+    expect(inputs.monthlyInvestmentSpouseYen).toBe(90000);
   });
 
   it("uses the previous 12 months when entries already exist for the current month", () => {
