@@ -55,6 +55,9 @@ export function useSideFireViewModel() {
         earliestNote: scenario.earliestGraduation
           ? "この時期から週5勤務を卒業できる"
           : "65歳で卒業しても100歳まで持たない",
+        earliestAgeMonths: scenario.earliestGraduation
+          ? scenario.earliestGraduation.ageYears * 12 + scenario.earliestGraduation.ageExtraMonths
+          : null,
         atFiftyMain: atFifty.survives
           ? "50歳で卒業できる"
           : "50歳で卒業すると持たない",
@@ -65,8 +68,48 @@ export function useSideFireViewModel() {
           : atFifty.depletionAge
             ? `${ageLabel(atFifty.depletionAge)}で資産が尽きる`
             : "",
+        atFiftySurvives: atFifty.survives,
+        depletionAgeMonths: atFifty.depletionAge
+          ? atFifty.depletionAge.ageYears * 12 + atFifty.depletionAge.ageExtraMonths
+          : null,
+        coverageRate: atFifty.coverageRate,
       };
     }),
+  );
+
+  // グラフ中心の表示用：シナリオ色は資産推移グラフと揃える。
+  const SCENARIO_COLORS = ["#8b5cf6", "#3b82f6", "#10b981", "#f59e0b", "#ef4444"];
+  const barPct = (ageMonths, minMonths, maxMonths) =>
+    Math.min(100, Math.max(0, ((ageMonths - minMonths) / (maxMonths - minMonths)) * 100));
+
+  // 「いつ卒業できるか」の横バー（45歳〜65歳、50歳に目標ライン）。
+  const graduationBars = computed(() =>
+    cards.value.map((card, index) => ({
+      title: card.title,
+      color: SCENARIO_COLORS[index % SCENARIO_COLORS.length],
+      pct: card.earliestAgeMonths != null ? barPct(card.earliestAgeMonths, 45 * 12, 65 * 12) : 0,
+      label: card.earliestLabel,
+      note: card.earliestNote,
+    })),
+  );
+  const GRADUATION_TARGET_PCT = barPct(50 * 12, 45 * 12, 65 * 12);
+
+  // 「50歳で卒業したら何歳まで持つか」の横バー（50歳〜100歳）。
+  const enduranceBars = computed(() =>
+    cards.value.map((card, index) => ({
+      title: card.title,
+      color: SCENARIO_COLORS[index % SCENARIO_COLORS.length],
+      pct: card.atFiftySurvives
+        ? 100
+        : card.depletionAgeMonths != null
+          ? barPct(card.depletionAgeMonths, 50 * 12, 100 * 12)
+          : 0,
+      label: card.atFiftySurvives
+        ? card.coverageRate != null
+          ? `100歳まで持つ（到達率 ${Math.round(card.coverageRate * 100)}%）`
+          : "100歳まで持つ"
+        : card.atFiftySub,
+    })),
   );
 
   // 資産推移グラフ用（50歳卒業プランの年次推移をシナリオ別に重ねる）。
@@ -168,6 +211,9 @@ export function useSideFireViewModel() {
     spendingSafetyMarginRate,
     spendingSafetyMarginOptions: SPENDING_SAFETY_MARGIN_OPTIONS,
     cards,
+    graduationBars,
+    graduationTargetPct: GRADUATION_TARGET_PCT,
+    enduranceBars,
     trajectories,
     assumptions,
   };
