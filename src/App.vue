@@ -1,7 +1,6 @@
 <script setup>
 import { RouterLink, RouterView } from "vue-router";
 import { useAppShellViewModel } from "@/features/app/useAppShellViewModel";
-import ExternalLinkIcon from "@/components/ExternalLinkIcon.vue";
 
 const {
   portfolioStore,
@@ -41,7 +40,6 @@ const {
           <RouterLink v-if="isFireEnabled" to="/fire">FIRE</RouterLink>
           <span v-else class="is-disabled" title="APIから正常にデータを取得した後に利用可能です">
             FIRE
-            <ExternalLinkIcon />
           </span>
         </nav>
         <div class="header-buttons">
