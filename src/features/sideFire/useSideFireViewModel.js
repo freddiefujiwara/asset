@@ -54,11 +54,23 @@ export function useSideFireViewModel() {
   const selectFlowIncome = (yen) => {
     flowIncomeSelection.value = yen;
   };
-  const selectedYearlyFlow = computed(() => {
-    const scenario = scenarios.value.find(
-      (entry) => entry.annualIncomeYen === selectedFlowIncomeYen.value,
-    );
-    return scenario?.yearlyFlow ?? [];
+  const selectedScenario = computed(
+    () =>
+      scenarios.value.find(
+        (entry) => entry.annualIncomeYen === selectedFlowIncomeYen.value,
+      ) ?? null,
+  );
+  const selectedYearlyFlow = computed(() => selectedScenario.value?.yearlyFlow ?? []);
+  // 収支グラフ・表の前提になる卒業年齢（100歳まで持つ最も早い卒業）。
+  const selectedFlowGraduation = computed(() => {
+    const graduation = selectedScenario.value?.flowGraduation;
+    if (!graduation) return null;
+    return {
+      ageYears: graduation.ageYears,
+      label: ageLabel(graduation),
+      monthLabel: monthLabel(graduation.monthKey),
+      viable: graduation.viable,
+    };
   });
 
   const cards = computed(() =>
@@ -240,6 +252,7 @@ export function useSideFireViewModel() {
     selectedFlowIncomeYen,
     selectFlowIncome,
     selectedYearlyFlow,
+    selectedFlowGraduation,
     assumptions,
   };
 }

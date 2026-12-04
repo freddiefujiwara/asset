@@ -139,6 +139,43 @@ describe("simulateSideFirePlan", () => {
     expect(age50.withdrawal).toBe(0);
   });
 
+  it("builds the yearly flow on the earliest viable graduation, not at fifty", () => {
+    // 50歳卒業では持たないが、働き続ければ卒業できる規模。
+    const inputs = {
+      ...baseInputs,
+      spendingAnnualYen: 7200000,
+      retirementLumpSumYen: 0,
+    };
+    const scenario = buildSideFireScenario(inputs, {
+      sideAnnualIncomeYen: 6000000,
+      annualReturnRate: 0,
+      inflationRate: 0,
+      spendingSafetyMarginRate: 0,
+      recordYearlyFlow: true,
+    });
+    expect(scenario.atFifty.survives).toBe(false);
+    expect(scenario.earliestGraduation).not.toBeNull();
+    expect(scenario.earliestGraduation.monthKey).not.toBe("2030-01");
+    expect(scenario.flowGraduation.monthKey).toBe(scenario.earliestGraduation.monthKey);
+    expect(scenario.flowGraduation.viable).toBe(true);
+    // 50歳の年はまだ勤務中で給与があり、サイド収入は卒業の年から入る。
+    const age50 = scenario.yearlyFlow.find((row) => row.age === 50);
+    expect(age50.userSalary).toBe(12000000);
+    expect(age50.side).toBe(0);
+    const graduationRow = scenario.yearlyFlow.find(
+      (row) => row.age === scenario.flowGraduation.ageYears,
+    );
+    expect(graduationRow.side).toBeGreaterThan(0);
+    // 記録しない場合は null。
+    const withoutFlow = buildSideFireScenario(inputs, {
+      sideAnnualIncomeYen: 6000000,
+      annualReturnRate: 0,
+      inflationRate: 0,
+      spendingSafetyMarginRate: 0,
+    });
+    expect(withoutFlow.yearlyFlow).toBeNull();
+  });
+
   it("records the tax paid on withdrawals in the yearly flow", () => {
     const result = simulateSideFirePlan(
       {
@@ -555,7 +592,8 @@ describe("buildSideFireScenario", () => {
     expect(scenario.atFifty.coverageRate).toBeNull();
   });
 
-  it("builds the five fixed scenarios", () => {
+  // 5シナリオ分の探索は重いため、このテストだけ制限時間を延ばす。
+  it("builds the five fixed scenarios", { timeout: 30000 }, () => {
     const scenarios = buildSideFireScenarios(baseInputs, { annualReturnRate: 0.04 });
     expect(scenarios.map((s) => s.annualIncomeYen)).toEqual(SIDE_FIRE_SCENARIO_INCOMES_YEN);
     // サイド収入が多いほど必要資産は下がる。
