@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 
 const props = defineProps({
   flow: { type: Array, default: () => [] },
@@ -71,6 +71,43 @@ const ageTicks = computed(() =>
 
 const legend = [...UP_SEGMENTS, ...DOWN_SEGMENTS];
 
+// バーをタップ（クリック）すると、その年の内訳をツールチップで出す。
+const selectedIndex = ref(null);
+watch(
+  () => props.flow,
+  () => {
+    selectedIndex.value = null;
+  },
+);
+const selectBar = (index) => {
+  selectedIndex.value = selectedIndex.value === index ? null : index;
+};
+const hitAreas = computed(() => {
+  const count = props.flow.length || 1;
+  const slot = WIDTH / count;
+  return props.flow.map((row, index) => ({
+    age: row.age,
+    index,
+    x: index * slot,
+    width: slot,
+  }));
+});
+const selectedMark = computed(() => {
+  if (selectedIndex.value === null) return null;
+  const area = hitAreas.value[selectedIndex.value];
+  return area ? { x: area.x, width: area.width } : null;
+});
+const manYen = (yen) => `${Math.round((yen || 0) / 10000).toLocaleString("ja-JP")}万円`;
+const selectedDetail = computed(() => {
+  if (selectedIndex.value === null) return null;
+  const row = props.flow[selectedIndex.value];
+  if (!row) return null;
+  const items = [...UP_SEGMENTS, ...DOWN_SEGMENTS]
+    .filter((seg) => (row[seg.key] || 0) > 0)
+    .map((seg) => ({ label: seg.label, color: seg.color, value: manYen(row[seg.key]) }));
+  return { age: row.age, items, assets: manYen(row.assetsYen) };
+});
+
 // 年末資産は収支とは桁が違うため、折れ線で重ねる（独自スケール：
 // 0がグラフ下端、最大値が上端）。軸ラベルは右上に最大値だけ出す。
 const assetMax = computed(() => Math.max(0, ...props.flow.map((row) => row.assetsYen || 0)));
@@ -128,7 +165,36 @@ const assetMaxLabel = computed(() => {
       <text v-if="assetMaxLabel" :x="WIDTH - 2" y="10" class="asset-label" text-anchor="end">
         資産 {{ assetMaxLabel }}
       </text>
+      <rect
+        v-if="selectedMark"
+        :x="selectedMark.x"
+        y="0"
+        :width="selectedMark.width"
+        :height="HEIGHT"
+        class="selected-mark"
+      />
+      <rect
+        v-for="area in hitAreas"
+        :key="`hit-${area.age}`"
+        :x="area.x"
+        y="0"
+        :width="area.width"
+        :height="HEIGHT"
+        class="hit-area"
+        @click="selectBar(area.index)"
+      />
     </svg>
+    <div v-if="selectedDetail" class="flow-tooltip">
+      <p class="tooltip-title">
+        {{ selectedDetail.age }}歳の内訳（年末資産 {{ selectedDetail.assets }}）
+      </p>
+      <p class="tooltip-items">
+        <span v-for="item in selectedDetail.items" :key="item.label" class="tooltip-item">
+          <span class="legend-dot" :style="{ background: item.color }"></span
+          >{{ item.label }} {{ item.value }}
+        </span>
+      </p>
+    </div>
     <div class="age-axis">
       <span
         v-for="tick in ageTicks"
@@ -180,6 +246,45 @@ const assetMaxLabel = computed(() => {
   height: 0;
   border-top: 2px solid var(--text);
   flex: none;
+}
+
+.hit-area {
+  fill: transparent;
+  cursor: pointer;
+}
+
+.selected-mark {
+  fill: var(--text);
+  opacity: 0.12;
+  pointer-events: none;
+}
+
+.flow-tooltip {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.tooltip-title {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.tooltip-items {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+
+.tooltip-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
 }
 
 .age-axis {

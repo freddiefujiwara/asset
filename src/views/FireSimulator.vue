@@ -100,7 +100,7 @@ const manYen = (yen) => Math.round((yen || 0) / 10000).toLocaleString("ja-JP");
         <p class="meta">
           上向きが入ってくるお金、下向きが出ていくお金です。不足する年は「取り崩し」が、
           余る年は「積立」が入り、毎年つり合います。固定費は住宅ローンとFIRE後の追加支出、
-          特別はFIRE初年度の追加支出です。
+          特別はFIRE初年度の追加支出です。バーをタップすると、その年の内訳が出ます。
         </p>
         <div class="flow-table-wrap">
           <table class="flow-table">
