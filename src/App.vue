@@ -36,7 +36,6 @@ const {
       <h1>資産可視化</h1>
       <div class="header-actions">
         <nav class="nav" aria-label="Primary">
-          <RouterLink to="/">ホーム</RouterLink>
           <RouterLink to="/balance-sheet">バランスシート</RouterLink>
           <RouterLink to="/cash-flow">キャッシュフロー</RouterLink>
           <RouterLink v-if="isFireEnabled" to="/fire">FIRE</RouterLink>

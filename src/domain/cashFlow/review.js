@@ -4,11 +4,11 @@ import {
   LIVING_COST_ATTENTION_RATE,
   listSpecialExpenses,
   summarizeLivingCostWindow,
-} from "../home/cards";
+} from "./livingCost";
 
 /**
  * 収支画面の先頭に出す「要確認リスト」の判定ロジック。
- * 判定の考え方はホーム画面の生活費カード（buildLivingCostCard）と揃える:
+ * 判定の考え方は生活費カード時代の定義と揃える:
  * - 評価対象は先月（確定分）
  * - 基準は直近12か月平均（当月除く、窓の合計 ÷ 12）
  * - 生活費は固定費＋変動費のみ（特別支出・その他の除外は含めない）
@@ -90,7 +90,7 @@ export function buildCashFlowReview(cashFlow, now = new Date(), monthlyLiving = 
     .sort((a, b) => b.excessYen - a.excessYen)
     .slice(0, REVIEW_CATEGORY_LIMIT);
 
-  // 特別支出は生活費とは分けて出す（ホームの特別支出カードと同じ明細抽出）。
+  // 特別支出は生活費とは分けて出す（特別支出カード時代と同じ明細抽出）。
   const specialItems = listSpecialExpenses(cashFlow, targetMonth);
 
   return {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildCashFlowReview, summarizeReviewConclusion } from "./review";
-import { buildLivingCostCard } from "../home/cards";
+import { buildLivingCostCard } from "./livingCost";
 
 const NOW = new Date(2026, 10, 10); // 2026-11-10 → 評価対象は先月 2026-10
 

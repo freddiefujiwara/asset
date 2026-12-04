@@ -1,4 +1,4 @@
-import { formatMonthKey } from "../home/cards";
+import { formatMonthKey } from "../monthKey";
 
 /**
  * 月次タブの土台。
