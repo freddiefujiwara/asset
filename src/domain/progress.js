@@ -13,7 +13,7 @@ import {
   simulateSideFirePlan,
 } from "./sideFire";
 
-// FIRE進捗（ホーム画面・バランスシート推移タブ・FIRE画面で共有）。
+// FIRE進捗（バランスシート推移タブ・FIRE画面で共有）。
 // 計算はすべて新エンジン（domain/sideFire.js）に委ね、ここは
 // 「進捗表示の形に整える」ことだけを行う。旧エンジン時代の
 // パラメータ（baseParams）は廃止し、前提は sideFire の inputs に一本化した。

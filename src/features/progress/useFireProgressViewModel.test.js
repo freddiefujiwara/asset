@@ -25,7 +25,7 @@ const INCOME_ROWS = [
 
 import { useFireProgressViewModel } from "@/features/progress/useFireProgressViewModel";
 import { usePortfolioStore } from "@/stores/portfolio";
-import { shiftMonthKey } from "@/domain/home";
+import { shiftMonthKey } from "@/domain/monthKey";
 
 function monthKey(offset) {
   const now = new Date();

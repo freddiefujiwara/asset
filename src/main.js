@@ -3,7 +3,6 @@ import { createPinia } from "pinia";
 import { createRouter, createWebHistory } from "vue-router";
 import App from "./App.vue";
 import { isStagingBuild, showStagingBanner } from "./staging-banner.js";
-import Home from "./views/Home.vue";
 import BalanceSheet from "./views/BalanceSheet.vue";
 import CashFlow from "./views/CashFlow.vue";
 import FireSimulator from "./views/FireSimulator.vue";
@@ -12,8 +11,8 @@ import "./style.css";
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
-    // 既定の着地先はホーム（アプリのルートそのもの）。/home というパスは作らない。
-    { path: "/", component: Home },
+    // 既定の着地先はバランスシート概要（ホーム画面は廃止した）。
+    { path: "/", redirect: "/balance-sheet" },
     // バランスシートはタブ（概要・明細・推移）を URL で分ける。入口は概要。
     { path: "/balance-sheet", component: BalanceSheet },
     { path: "/balance-sheet/detail", component: BalanceSheet },
@@ -31,7 +30,7 @@ const router = createRouter({
     { path: "/cash-flow/detail/:yyyymm(\\d{6}|\\d{4}|all)/:filter/:sort", component: CashFlow },
     { path: "/cash-flow/detail/:yyyymm(\\d{6}|\\d{4}|all)/:filter/:sort/open/:section(income|fixed|variable|special)", component: CashFlow },
     { path: "/fire", component: FireSimulator },
-    { path: "/:pathMatch(.*)*", redirect: "/" },
+    { path: "/:pathMatch(.*)*", redirect: "/balance-sheet" },
   ],
   // 画面遷移では先頭へ、ブラウザの戻るでは元のスクロール位置へ。
   // ページ内アンカー（#section-... や #balance-sheet-top）は、その要素へ移動する。
