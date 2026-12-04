@@ -70,6 +70,29 @@ const ageTicks = computed(() =>
 );
 
 const legend = [...UP_SEGMENTS, ...DOWN_SEGMENTS];
+
+// 年末資産は収支とは桁が違うため、折れ線で重ねる（独自スケール：
+// 0がグラフ下端、最大値が上端）。軸ラベルは右上に最大値だけ出す。
+const assetMax = computed(() => Math.max(0, ...props.flow.map((row) => row.assetsYen || 0)));
+const assetLine = computed(() => {
+  if (!assetMax.value) return "";
+  const count = props.flow.length || 1;
+  const slot = WIDTH / count;
+  return props.flow
+    .map((row, index) => {
+      const x = (index + 0.5) * slot;
+      const y = HEIGHT - ((row.assetsYen || 0) / assetMax.value) * HEIGHT;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(" ");
+});
+const assetMaxLabel = computed(() => {
+  const value = assetMax.value;
+  if (!value) return "";
+  return value >= 100000000
+    ? `${(value / 100000000).toFixed(1)}億円`
+    : `${Math.round(value / 10000).toLocaleString("ja-JP")}万円`;
+});
 </script>
 
 <template>
@@ -101,6 +124,10 @@ const legend = [...UP_SEGMENTS, ...DOWN_SEGMENTS];
         />
       </template>
       <line x1="0" :y1="HALF_HEIGHT" :x2="WIDTH" :y2="HALF_HEIGHT" class="zero-line" />
+      <polyline v-if="assetLine" :points="assetLine" class="asset-line" />
+      <text v-if="assetMaxLabel" :x="WIDTH - 2" y="10" class="asset-label" text-anchor="end">
+        資産 {{ assetMaxLabel }}
+      </text>
     </svg>
     <div class="age-axis">
       <span
@@ -114,6 +141,9 @@ const legend = [...UP_SEGMENTS, ...DOWN_SEGMENTS];
     <div class="legend">
       <span v-for="seg in legend" :key="seg.key" class="legend-item">
         <span class="legend-dot" :style="{ background: seg.color }"></span>{{ seg.label }}
+      </span>
+      <span class="legend-item">
+        <span class="legend-line"></span>年末資産
       </span>
     </div>
   </div>
@@ -130,6 +160,26 @@ const legend = [...UP_SEGMENTS, ...DOWN_SEGMENTS];
 .zero-line {
   stroke: var(--border);
   stroke-width: 1;
+}
+
+.asset-line {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  opacity: 0.85;
+}
+
+.asset-label {
+  fill: var(--muted, #888);
+  font-size: 9px;
+}
+
+.legend-line {
+  width: 14px;
+  height: 0;
+  border-top: 2px solid var(--text);
+  flex: none;
 }
 
 .age-axis {
