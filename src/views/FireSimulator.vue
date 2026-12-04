@@ -21,6 +21,7 @@ const {
   selectedFlowIncomeYen,
   selectFlowIncome,
   selectedYearlyFlow,
+  selectedFlowGraduation,
   assumptions,
 } = useSideFireViewModel();
 
@@ -80,7 +81,16 @@ const manYen = (yen) => Math.round((yen || 0) / 10000).toLocaleString("ja-JP");
       </div>
 
       <div class="section-block">
-        <h2>年ごとの収支（50歳で卒業した場合）</h2>
+        <h2>
+          年ごとの収支<template v-if="selectedFlowGraduation"
+            >（{{ selectedFlowGraduation.label }}・{{
+              selectedFlowGraduation.monthLabel
+            }}で卒業した場合）</template
+          >
+        </h2>
+        <p v-if="selectedFlowGraduation && !selectedFlowGraduation.viable" class="meta">
+          このシナリオでは、どの年齢で卒業しても100歳まで持ちません。65歳で卒業した場合を表示しています。
+        </p>
         <div class="rate-switch" role="group" aria-label="収支を表示するサイド収入の切り替え">
           <button
             v-for="yen in flowIncomeOptions"
@@ -120,7 +130,10 @@ const manYen = (yen) => Math.round((yen || 0) / 10000).toLocaleString("ja-JP");
               <tr
                 v-for="row in selectedYearlyFlow"
                 :key="row.age"
-                :class="{ 'graduation-row': row.age === 50 }"
+                :class="{
+                  'graduation-row':
+                    selectedFlowGraduation && row.age === selectedFlowGraduation.ageYears,
+                }"
               >
                 <th>{{ row.age }}歳</th>
                 <td>{{ manYen(row.userSalary) }}</td>
@@ -138,7 +151,7 @@ const manYen = (yen) => Math.round((yen || 0) / 10000).toLocaleString("ja-JP");
             </tbody>
           </table>
         </div>
-        <p class="meta">単位は万円です。太字は卒業する50歳の年です。</p>
+        <p class="meta">単位は万円です。太字は卒業する年です。</p>
       </div>
 
       <div class="section-block">

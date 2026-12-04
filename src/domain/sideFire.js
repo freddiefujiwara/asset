@@ -631,7 +631,6 @@ export function buildSideFireScenario(
     graduationMonthKey: fiftyMonthKey,
     sideAnnualIncomeYen,
     annualReturnRate,
-    recordYearlyFlow,
     ...safety,
   });
   const requiredAssetsYen = findRequiredAssetsAtFifty(
@@ -649,6 +648,20 @@ export function buildSideFireScenario(
     inputs.fireAssetsYen,
     safety,
   );
+  // 年ごとの収支は「100歳まで持つ最も早い卒業」のプランで作る。
+  // どの年齢でも持たない場合は、探索上限の65歳卒業プランで代用する。
+  const flowMonthKey =
+    earliestMonthKey ??
+    monthKeyAtAge(inputs.userBirthDate, inputs.startMonthKey, GRADUATION_SEARCH_END_AGE * 12);
+  const flowPlan = recordYearlyFlow
+    ? simulateSideFirePlan(inputs, {
+        graduationMonthKey: flowMonthKey,
+        sideAnnualIncomeYen,
+        annualReturnRate,
+        recordYearlyFlow,
+        ...safety,
+      })
+    : null;
   return {
     annualIncomeYen: sideAnnualIncomeYen,
     earliestGraduation: earliestMonthKey
@@ -668,7 +681,12 @@ export function buildSideFireScenario(
           : null,
     },
     trajectory: atFiftyPlan.yearly,
-    yearlyFlow: atFiftyPlan.yearlyFlow,
+    yearlyFlow: flowPlan ? flowPlan.yearlyFlow : null,
+    flowGraduation: {
+      monthKey: flowMonthKey,
+      ...ageLabelOf(ageMonthsAt(inputs.userBirthDate, flowMonthKey)),
+      viable: earliestMonthKey !== null,
+    },
   };
 }
 
