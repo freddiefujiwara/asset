@@ -75,10 +75,10 @@ const ageTicks = computed(() => {
 });
 
 // 左の縦軸（収支）：キリのよい刻みで上下に目盛りとグリッド線を出す。
-const FLOW_TICK_STEPS = [1000000, 2000000, 5000000, 10000000, 20000000, 50000000];
+const FLOW_TICK_STEPS = [1000000, 2000000, 2500000, 5000000, 10000000, 20000000, 25000000, 50000000];
 const flowTicks = computed(() => {
   const step =
-    FLOW_TICK_STEPS.find((candidate) => scaleMax.value / candidate <= 2.5) ??
+    FLOW_TICK_STEPS.find((candidate) => scaleMax.value / candidate <= 5) ??
     FLOW_TICK_STEPS[FLOW_TICK_STEPS.length - 1];
   const ticks = [];
   for (let value = step; value <= scaleMax.value; value += step) {
@@ -93,20 +93,34 @@ const flowTicks = computed(() => {
   return ticks;
 });
 
-// 右の縦軸（資産）：0・中間・最大の3点。
+// 右の縦軸（資産）：キリのよい刻み＋最大値。0はグラフの下端に合わせる
+// （収支の0＝中央とは別軸であることを、底辺の基準線でも示す）。
+const ASSET_TICK_STEPS = [10000000, 20000000, 25000000, 50000000, 100000000];
+const assetLabel = (value) => {
+  if (value === 0) return "0";
+  if (value >= 100000000) {
+    const oku = value / 100000000;
+    return `${Number.isInteger(oku) ? oku : oku.toFixed(1)}億`;
+  }
+  return `${Math.round(value / 10000).toLocaleString("ja-JP")}万`;
+};
 const assetTicks = computed(() => {
   if (!assetMax.value) return [];
-  return [0, assetMax.value / 2, assetMax.value].map((value) => ({
-    value,
-    label:
-      value === 0
-        ? "0"
-        : value >= 100000000
-          ? `${(value / 100000000).toFixed(1)}億`
-          : `${Math.round(value / 10000).toLocaleString("ja-JP")}万`,
-    y: HEIGHT - (value / assetMax.value) * HEIGHT,
-    labelY: Math.min(HEIGHT - 2, Math.max(8, HEIGHT - (value / assetMax.value) * HEIGHT + 3)),
-  }));
+  const step =
+    ASSET_TICK_STEPS.find((candidate) => assetMax.value / candidate <= 5) ??
+    ASSET_TICK_STEPS[ASSET_TICK_STEPS.length - 1];
+  const values = [0];
+  for (let value = step; value < assetMax.value; value += step) values.push(value);
+  if (values[values.length - 1] !== assetMax.value) values.push(assetMax.value);
+  return values.map((value) => {
+    const y = HEIGHT - (value / assetMax.value) * HEIGHT;
+    return {
+      value,
+      label: assetLabel(value),
+      y,
+      labelY: Math.min(HEIGHT - 2, Math.max(8, y + 3)),
+    };
+  });
 });
 
 const legend = [...UP_SEGMENTS, ...DOWN_SEGMENTS];
@@ -158,7 +172,10 @@ const assetLine = computed(() => {
   return props.flow
     .map((row, index) => {
       const x = PLOT_X + (index + 0.5) * slot;
-      const y = HEIGHT - ((row.assetsYen || 0) / assetMax.value) * HEIGHT;
+      const y = Math.min(
+        HEIGHT,
+        Math.max(0, HEIGHT - ((row.assetsYen || 0) / assetMax.value) * HEIGHT),
+      );
       return `${x.toFixed(1)},${y.toFixed(1)}`;
     })
     .join(" ");
@@ -218,10 +235,25 @@ const assetLine = computed(() => {
       </template>
       <text :x="PLOT_X - 3" :y="HALF_HEIGHT + 3" class="axis-label" text-anchor="end">0</text>
       <template v-for="tick in assetTicks" :key="`a-${tick.value}`">
+        <line
+          v-if="tick.value > 0 && tick.value < assetMax"
+          :x1="PLOT_X"
+          :y1="tick.y"
+          :x2="PLOT_X + PLOT_W"
+          :y2="tick.y"
+          class="asset-grid-line"
+        />
         <text :x="PLOT_X + PLOT_W + 3" :y="tick.labelY" class="axis-label">
           {{ tick.label }}
         </text>
       </template>
+      <line
+        :x1="PLOT_X"
+        :y1="HEIGHT"
+        :x2="PLOT_X + PLOT_W"
+        :y2="HEIGHT"
+        class="asset-baseline"
+      />
       <polyline v-if="assetLine" :points="assetLine" class="asset-line" />
       <rect
         v-if="selectedMark"
@@ -303,6 +335,19 @@ const assetLine = computed(() => {
   stroke: var(--border);
   stroke-width: 0.5;
   opacity: 0.5;
+}
+
+.asset-grid-line {
+  stroke: var(--border);
+  stroke-width: 0.5;
+  stroke-dasharray: 2 2;
+  opacity: 0.35;
+}
+
+.asset-baseline {
+  stroke: var(--text);
+  stroke-width: 1;
+  opacity: 0.35;
 }
 
 .legend-line {
