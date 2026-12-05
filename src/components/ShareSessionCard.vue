@@ -41,6 +41,7 @@ const expiryLabel = computed(() => {
 const issue = async () => {
   busy.value = true;
   errorMessage.value = "";
+  copyFailed.value = false;
   copied.value = false;
   try {
     await portfolioStore.issueShare();
@@ -54,6 +55,7 @@ const issue = async () => {
 const revoke = async () => {
   busy.value = true;
   errorMessage.value = "";
+  copyFailed.value = false;
   try {
     await portfolioStore.revokeShare();
     copied.value = false;
@@ -64,25 +66,23 @@ const revoke = async () => {
   }
 };
 
+const shareCopyInput = ref(null);
+const copyFailed = ref(false);
 const copyUrl = async () => {
-  const text = shareUrl.value;
-  if (!text) {
-    return;
+  const url = shareUrl.value;
+  if (!url) return;
+  let success = false;
+  try {
+    await navigator.clipboard.writeText(url);
+    success = true;
+  } catch {
+    shareCopyInput.value?.focus();
+    shareCopyInput.value?.select();
+    try { success = !!shareCopyInput.value && document.execCommand("copy") === true; } catch { /* manual copy */ }
   }
-  if (navigator?.clipboard?.writeText) {
-    await navigator.clipboard.writeText(text);
-  } else {
-    const textArea = document.createElement("textarea");
-    textArea.value = text;
-    textArea.setAttribute("readonly", "");
-    textArea.style.position = "absolute";
-    textArea.style.left = "-9999px";
-    document.body.appendChild(textArea);
-    textArea.select();
-    document.execCommand("copy");
-    document.body.removeChild(textArea);
-  }
-  copied.value = true;
+  if (shareUrl.value !== url) return;
+  copied.value = success;
+  copyFailed.value = !success;
 };
 </script>
 
@@ -93,20 +93,21 @@ const copyUrl = async () => {
       ログイン不要で1か月間データを閲覧できるURLを発行します。新しいURLを発行すると、前のURLは無効になります。この画面を閉じると発行したURLは再表示できません。
     </p>
     <p v-if="errorMessage" class="error">{{ errorMessage }}</p>
+    <p v-if="copyFailed" class="error" role="status">コピーできませんでした。URLを長押ししてコピーしてください。</p>
     <template v-if="portfolioStore.issuedShare">
       <p class="meta">
         {{ remainingLabel }}<span v-if="expiryLabel">（{{ expiryLabel }} まで有効）</span>
       </p>
-      <p class="share-url">{{ shareUrl }}</p>
+      <input ref="shareCopyInput" class="share-url" type="text" readonly aria-label="一時アクセスURL" :value="shareUrl">
       <div class="share-actions">
         <button class="theme-toggle" type="button" :disabled="busy" @click="copyUrl">
           {{ copied ? "コピーしました" : "URLをコピー" }}
         </button>
         <button class="theme-toggle" type="button" :disabled="busy" @click="issue">
-          新しいURLを発行
+          新しいURLを発行し直す
         </button>
         <button class="theme-toggle" type="button" :disabled="busy" @click="revoke">
-          このURLを無効化
+          今すぐ無効化する
         </button>
       </div>
     </template>
@@ -124,8 +125,13 @@ const copyUrl = async () => {
 }
 
 .share-url {
-  word-break: break-all;
-  font-size: 0.85rem;
+  width: 100%;
+  font-size: 16px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
 }
 
 .share-actions {
