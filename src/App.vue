@@ -4,7 +4,6 @@ import { useAppShellViewModel } from "@/features/app/useAppShellViewModel";
 
 const {
   portfolioStore,
-  themeLabel,
   privacyLabel,
   hasGoogleClientId,
   gateErrorMessage,
@@ -55,11 +54,11 @@ const {
           <button v-if="!portfolioStore.shareMode" class="theme-toggle" type="button" @click="togglePrivacy">
             {{ privacyLabel }}
           </button>
-          <button class="theme-toggle" type="button" @click="toggleTheme">
-            {{ themeLabel }}
+          <button class="icon-button" type="button" title="テーマ切り替え" @click="toggleTheme">
+            ◐
           </button>
-          <button v-if="idToken" class="theme-toggle" type="button" @click="logout">
-            ログアウト
+          <button v-if="idToken" class="icon-button" type="button" title="サインアウト" @click="logout">
+            ⎋
           </button>
         </div>
       </div>
