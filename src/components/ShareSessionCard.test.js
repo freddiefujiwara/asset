@@ -48,11 +48,11 @@ describe("ShareSessionCard", () => {
     await button.trigger("click");
 
     expect(portfolioStore.issueShare).toHaveBeenCalledTimes(1);
-    expect(wrapper.text()).toContain("/asset/balance-sheet#share=tok123");
+    expect(wrapper.get("input.share-url").element.value).toContain("/asset/balance-sheet#share=tok123");
     expect(wrapper.text()).toContain("残り約30日");
     expect(wrapper.text()).toContain("まで有効");
     expect(wrapper.text()).toContain("URLをコピー");
-    expect(wrapper.text()).toContain("このURLを無効化");
+    expect(wrapper.text()).toContain("今すぐ無効化する");
   });
 
   it("copies the share URL to the clipboard", async () => {
@@ -66,10 +66,19 @@ describe("ShareSessionCard", () => {
     expect(wrapper.text()).toContain("コピーしました");
   });
 
+  it("offers manual copy when both clipboard mechanisms fail", async () => {
+    portfolioStore.issuedShare = { token: "tok123", expiresAt: futureExpiry() };
+    writeTextMock.mockRejectedValue(new Error("blocked"));
+    const wrapper = mount(ShareSessionCard);
+    await wrapper.findAll("button").find((b) => b.text() === "URLをコピー").trigger("click");
+    expect(wrapper.get('[role="status"]').text()).toContain("長押ししてコピー");
+    expect(wrapper.text()).not.toContain("コピーしました");
+  });
+
   it("revokes the issued URL", async () => {
     portfolioStore.issuedShare = { token: "tok123", expiresAt: futureExpiry() };
     const wrapper = mount(ShareSessionCard);
-    const button = wrapper.findAll("button").find((b) => b.text() === "このURLを無効化");
+    const button = wrapper.findAll("button").find((b) => b.text() === "今すぐ無効化する");
     await button.trigger("click");
 
     expect(portfolioStore.revokeShare).toHaveBeenCalledTimes(1);
