@@ -61,7 +61,7 @@ describe("normalizeIncomeRows", () => {
       socialInsurance: 2000000,
       lifeInsuranceDeduction: 0,
       housingLoanDeduction: 0,
-      net: 12661788,
+      net: 10500000,
       cashOut: null,
       cashOutMonths: 0,
       netMinusCashOut: null,

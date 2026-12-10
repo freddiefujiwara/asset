@@ -22,7 +22,7 @@ import {
 
 // サイドFIREにも完全FIREにもまだ届いていない水準のフィクスチャ
 const portfolio = {
-  totals: { assetsYen: 40000000, liabilitiesYen: 10000000, netWorthYen: 30000000 },
+  totals: { assetsYen: 35000000, liabilitiesYen: 10000000, netWorthYen: 25000000 },
   holdings: {
     cashLike: [{ "名称": "銀行預金", "残高": 5000000 }],
     stocks: [{ "名称": "株式A", "評価額": 2000000 }],
@@ -56,7 +56,7 @@ const baseParams = {
 
 describe("computeFireTargetAssetsYen", () => {
   it("subtracts the university fund from total assets", () => {
-    expect(computeFireTargetAssetsYen(portfolio)).toBe(40000000 - getUniversityFundYen());
+    expect(computeFireTargetAssetsYen(portfolio)).toBe(35000000 - getUniversityFundYen());
     expect(getUniversityFundYen()).toBe(1000000);
   });
 
@@ -153,8 +153,8 @@ describe("buildFireProgress", () => {
   const progress = buildFireProgress({ portfolio, baseParams });
 
   it("exposes the target assets and side FIRE assumptions", () => {
-    expect(progress.totalAssetsYen).toBe(40000000);
-    expect(progress.fireTargetAssetsYen).toBe(39000000);
+    expect(progress.totalAssetsYen).toBe(35000000);
+    expect(progress.fireTargetAssetsYen).toBe(34000000);
     expect(progress.sideFireAnnualIncomeYen).toBe(getSideFireAnnualIncomeYen());
     expect(getSideFireAnnualIncomeYen()).toBe(2000000);
   });
@@ -325,8 +325,8 @@ describe("buildProgressTrend", () => {
     });
     expect(trend.hasTrend).toBe(true);
     expect(trend.points).toEqual([
-      { month: "2026-10", fireTargetAssetsYen: 68000000, progressRate: 0.68 },
-      { month: "2026-11", fireTargetAssetsYen: 69139712, progressRate: 0.69139712 },
+      { month: "2026-10", fireTargetAssetsYen: 76000000, progressRate: 0.76 },
+      { month: "2026-11", fireTargetAssetsYen: 79000000, progressRate: 0.79 },
     ]);
   });
 
@@ -357,8 +357,8 @@ describe("ageAtSnapshotMonth", () => {
 describe("buildProjectionTrend", () => {
   const modestSnapshot = {
     month: "2026-10",
-    totalAssetsYen: 40000000,
-    riskAssetsYen: 33000000,
+    totalAssetsYen: 37000000,
+    riskAssetsYen: 30000000,
     livingCost12mAvgYen: 300000,
     income12mAvgYen: 800000,
   };
@@ -377,7 +377,7 @@ describe("buildProjectionTrend", () => {
 
     const [first, second] = trend.points;
     expect(first.month).toBe("2026-10");
-    expect(first.fireTargetAssetsYen).toBe(40000000 - getUniversityFundYen());
+    expect(first.fireTargetAssetsYen).toBe(37000000 - getUniversityFundYen());
     expect(first.side.reached).toBe(true);
     expect(first.side.alreadyReached).toBe(false);
     expect(first.side.monthsToReach).toBeGreaterThanOrEqual(1);
@@ -537,7 +537,7 @@ describe("buildProjectionTrend edge cases", () => {
 
 describe("projectLiabilitiesYen", () => {
   const base = {
-    currentLiabilitiesYen: 14927244,
+    currentLiabilitiesYen: 19967244,
     mortgageMonthlyPayment: 70000,
     mortgagePayoffDate: "2050-06",
     startMonthKey: "2026-11",
@@ -545,26 +545,26 @@ describe("projectLiabilitiesYen", () => {
   };
 
   it("keeps liabilities constant without a mortgage payment or payoff date", () => {
-    expect(projectLiabilitiesYen({ ...base, mortgageMonthlyPayment: 0 })).toBe(14927244);
-    expect(projectLiabilitiesYen({ ...base, mortgagePayoffDate: null })).toBe(14927244);
+    expect(projectLiabilitiesYen({ ...base, mortgageMonthlyPayment: 0 })).toBe(19967244);
+    expect(projectLiabilitiesYen({ ...base, mortgagePayoffDate: null })).toBe(19967244);
   });
 
   it("keeps liabilities constant for invalid month keys", () => {
-    expect(projectLiabilitiesYen({ ...base, mortgagePayoffDate: "2044/06" })).toBe(14927244);
-    expect(projectLiabilitiesYen({ ...base, startMonthKey: "x" })).toBe(14927244);
+    expect(projectLiabilitiesYen({ ...base, mortgagePayoffDate: "2044/06" })).toBe(19967244);
+    expect(projectLiabilitiesYen({ ...base, startMonthKey: "x" })).toBe(19967244);
   });
 
   it("declines the mortgage portion by the monthly payment and floors at the other liabilities", () => {
-    // 残り212か月×70,000円 = 14,840,000円がローン相当分、その他は87,244円
-    expect(projectLiabilitiesYen({ ...base, monthOffset: 0 })).toBe(14927244);
-    expect(projectLiabilitiesYen({ ...base, monthOffset: 10 })).toBe(14927244 - 700000);
+    // 残り284か月×70,000円 = 19,880,000円がローン相当分、その他は87,244円
+    expect(projectLiabilitiesYen({ ...base, monthOffset: 0 })).toBe(19967244);
+    expect(projectLiabilitiesYen({ ...base, monthOffset: 10 })).toBe(19967244 - 700000);
     expect(projectLiabilitiesYen({ ...base, monthOffset: 500 })).toBe(87244);
   });
 
   it("treats a payoff date in the past as no mortgage balance", () => {
     expect(
       projectLiabilitiesYen({ ...base, mortgagePayoffDate: "2020-01", monthOffset: 30 }),
-    ).toBe(14927244);
+    ).toBe(19967244);
   });
 
   it("tolerates missing liabilities", () => {
@@ -580,16 +580,16 @@ describe("buildAssetGoals", () => {
     const goals = buildAssetGoals({ portfolio, baseParams });
     expect(ASSET_GOAL_YEN).toBe(100000000);
     expect(goals.goalYen).toBe(100000000);
-    expect(goals.totalAssetsYen).toBe(40000000);
-    expect(goals.netAssetsYen).toBe(40000000 - 10000000);
-    expect(goals.total.progressRate).toBeCloseTo(0.4);
-    expect(goals.net.progressRate).toBeCloseTo(0.30000000);
+    expect(goals.totalAssetsYen).toBe(35000000);
+    expect(goals.netAssetsYen).toBe(35000000 - 10000000);
+    expect(goals.total.progressRate).toBeCloseTo(0.35);
+    expect(goals.net.progressRate).toBeCloseTo(0.25);
     expect(goals.total.reached).toBe(true);
     expect(goals.net.reached).toBe(true);
     expect(goals.total.alreadyReached).toBe(false);
     expect(goals.net.monthsToReach).toBeGreaterThan(goals.total.monthsToReach);
     expect(goals.series.length).toBeGreaterThan(0);
-    expect(goals.series[0].totalAssetsYen).toBe(40000000);
+    expect(goals.series[0].totalAssetsYen).toBe(35000000);
   });
 
   it("marks goals already reached when the current amount is at or above 100M", () => {
