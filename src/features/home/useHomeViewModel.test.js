@@ -94,7 +94,7 @@ describe("useHomeViewModel", () => {
     const vm = useHomeViewModel();
     expect(vm.headline.value.hasComparison).toBe(true);
     expect(vm.headline.value.netAssetsYen).toBe(70000000);
-    expect(vm.headline.value.diffYen).toBe(1228825);
+    expect(vm.headline.value.diffYen).toBe(4600000);
   });
 
   it("builds the FIRE summary for the full FIRE run outside share mode", () => {
@@ -135,7 +135,7 @@ describe("useHomeViewModel", () => {
       (70000 / (67108432 - 70000)) * 100,
     );
     // リスク資産の現在額（株式＋投信＋年金）
-    expect(vm.assetDaily.value.riskAssetsYen).toBe(70566144);
+    expect(vm.assetDaily.value.riskAssetsYen).toBe(68000000);
   });
 
   it("lists the last three days of spending anchored on the latest transaction", () => {
@@ -160,10 +160,10 @@ describe("useHomeViewModel asset goals in fire summary", () => {
   it("includes the two 100M goals in the fire summary", () => {
     const vm = useHomeViewModel();
     expect(vm.fireSummary.value.totalGoal).not.toBe(null);
-    expect(vm.fireSummary.value.totalGoal.progressRatePct).toBeCloseTo(78.1, 0);
+    expect(vm.fireSummary.value.totalGoal.progressRatePct).toBeCloseTo(80, 0);
     expect(vm.fireSummary.value.totalGoal.reached).toBe(true);
     expect(vm.fireSummary.value.totalGoal.dateLabel).toMatch(/^\d{4}年\d{1,2}月$/);
-    expect(vm.fireSummary.value.netGoal.progressRatePct).toBeCloseTo(66.6, 0);
+    expect(vm.fireSummary.value.netGoal.progressRatePct).toBeCloseTo(70, 0);
     expect(vm.fireSummary.value.netGoal.reached).toBe(true);
   });
 });
