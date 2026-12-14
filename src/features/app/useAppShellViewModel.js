@@ -62,7 +62,6 @@ export function useAppShellViewModel() {
   });
   const hasData = computed(() => Boolean(portfolioStore.data));
   const initialLoading = computed(() => portfolioStore.loading && !hasData.value);
-  const canUseApp = computed(() => hasData.value || Boolean(idToken.value));
   const showLoginGate = computed(() => !initialLoading.value && !idToken.value && !portfolioStore.shareMode && (portfolioStore.source !== "live" || !hasData.value));
   const showShareExpired = computed(() => portfolioStore.shareMode && !initialLoading.value && !hasData.value);
   const shareExpiresLabel = computed(() => formatShareExpiry(portfolioStore.shareExpiresAt));

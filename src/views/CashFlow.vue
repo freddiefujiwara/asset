@@ -1,5 +1,4 @@
 <script setup>
-import { computed } from "vue";
 import { formatYen } from "@/domain/format";
 import CopyButton from "@/components/CopyButton.vue";
 import CashFlowTable from "@/components/CashFlowTable.vue";
