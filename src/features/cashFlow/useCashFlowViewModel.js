@@ -1,5 +1,5 @@
 import { computed, onMounted, ref, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { useCashFlowRouteState } from "./useCashFlowRouteState";
 import { usePortfolioData } from "@/composables/usePortfolioData";
 import {
   filterCashFlow,
@@ -22,156 +22,11 @@ import { shiftMonthKey } from "@/domain/monthKey";
 const MAX_COPY_TARGET_MONTHS = 13;
 const DISPLAY_MONTHS_COUNT = 12;
 
-// キャッシュフローの状態（タブ・月・絞り込み・並び順）は URL が正本。
-// 月次: /cash-flow/YYYYMM、年次: /cash-flow/yearly/YYYY、
-// 明細: /cash-flow/detail/YYYYMM/filter/sort（月が「すべて」は all、
-// 年単位の絞り込みは YYYY）。
-// filter は + でつないだトークン列（t:種別、l:大カテゴリ、s:小カテゴリ、
-// q:検索語、x:振替を含めない）。何も無ければ all。
-// sort は <キー>-<向き>（例 date-desc）。値の中の記号は percent-encode する。
-// P/L のアコーディオンの開閉は末尾の /open/<区分キー> で表す。明細の URL
-// にも引き継ぎ、「月次に戻る」やブラウザの戻るで同じ開閉状態に戻れる。
-const SORT_KEYS = ["date", "amount", "name", "category", "isTransfer"];
-const TYPE_FILTERS = ["fixed", "variable", "exclude"];
-const PL_SECTIONS = ["income", "fixed", "variable", "special"];
-
-const safeDecode = (value) => {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return value;
-  }
-};
-
-const monthKeyToParam = (month) => (month ? month.replace("-", "") : "all");
-const monthParamToKey = (param) => {
-  if (/^\d{6}$/.test(param ?? "")) {
-    return `${param.slice(0, 4)}-${param.slice(4)}`;
-  }
-  // 年単位の絞り込み（年次からのジャンプ）は "YYYY" のままキーにする
-  return /^\d{4}$/.test(param ?? "") ? param : "";
-};
-
-function parseFilterSegment(segment) {
-  const filters = { type: "", large: "", small: "", search: "", includeTransfers: true };
-  if (!segment || segment === "all") {
-    return filters;
-  }
-  segment.split("+").forEach((token) => {
-    if (token === "x") {
-      filters.includeTransfers = false;
-      return;
-    }
-    const sep = token.indexOf(":");
-    if (sep < 1) {
-      return;
-    }
-    const key = token.slice(0, sep);
-    const value = safeDecode(token.slice(sep + 1));
-    if (key === "t") {
-      filters.type = TYPE_FILTERS.includes(value) ? value : "";
-    } else if (key === "l") {
-      filters.large = value;
-    } else if (key === "s") {
-      filters.small = value;
-    } else if (key === "q") {
-      filters.search = value;
-    }
-  });
-  return filters;
-}
-
-function buildFilterSegment({ type, large, small, search, includeTransfers }) {
-  const tokens = [];
-  if (type) tokens.push(`t:${encodeURIComponent(type)}`);
-  if (large) tokens.push(`l:${encodeURIComponent(large)}`);
-  if (small) tokens.push(`s:${encodeURIComponent(small)}`);
-  if (search) tokens.push(`q:${encodeURIComponent(search)}`);
-  if (!includeTransfers) tokens.push("x");
-  return tokens.length ? tokens.join("+") : "all";
-}
-
-function parseSortSegment(segment) {
-  const sep = (segment ?? "").lastIndexOf("-");
-  const key = sep > 0 ? segment.slice(0, sep) : "";
-  const order = sep > 0 ? segment.slice(sep + 1) : "";
-  return {
-    key: SORT_KEYS.includes(key) ? key : "date",
-    order: order === "asc" ? "asc" : "desc",
-  };
-}
-
-// route.fullPath の先頭（? や # の前）が、まだ encode されたままのパス。
-const encodedPathOf = (fullPath) => (fullPath ?? "").split(/[?#]/)[0];
-// # の前まで（パス＋クエリ）。URL を比べるために使う。
-const pathAndQueryOf = (fullPath) => (fullPath ?? "").split("#")[0];
-
-// 末尾の /open/<区分> セグメントを取り出す。残りのセグメントと、
-// 開いている区分（区分名が不正なら閉じた状態として扱う）を返す。
-function splitOpenSegments(segments) {
-  if (segments.length >= 2 && segments[segments.length - 2] === "open") {
-    const value = segments[segments.length - 1];
-    return {
-      rest: segments.slice(0, -2),
-      open: PL_SECTIONS.includes(value) ? value : "",
-    };
-  }
-  return { rest: segments, open: "" };
-}
-
-function parseCashFlowPath(fullPath) {
-  const rawSegments = encodedPathOf(fullPath).split("/").filter((part) => part.length > 0);
-  if (rawSegments[0] !== "cash-flow") {
-    return null;
-  }
-  const { rest: segments, open } = splitOpenSegments(rawSegments);
-  if (segments.length === 1) {
-    return { tab: "monthly", month: "", open };
-  }
-  if (segments.length === 2 && segments[1] === "yearly") {
-    return { tab: "yearly", year: "", open };
-  }
-  if (segments.length === 3 && segments[1] === "yearly" && /^\d{4}$/.test(segments[2] ?? "")) {
-    return { tab: "yearly", year: segments[2], open };
-  }
-  if (segments.length === 2 && segments[1] === "detail") {
-    // /cash-flow/detail は明細の入口。素の明細（全月・絞り込みなし）として
-    // 読み、URL は正規形（/detail/all/all/date-desc）へ寄せる。
-    return { tab: "detail", month: "", filters: parseFilterSegment("all"), sort: parseSortSegment(""), open };
-  }
-  if (segments.length === 2) {
-    return { tab: "monthly", month: monthParamToKey(segments[1]), open };
-  }
-  if (segments.length === 5 && segments[1] === "detail") {
-    return {
-      tab: "detail",
-      month: monthParamToKey(segments[2]),
-      filters: parseFilterSegment(segments[3]),
-      sort: parseSortSegment(segments[4]),
-      open,
-    };
-  }
-  return null;
-}
-
-function buildCashFlowPath({ tab, month, year = "", filters, sortKey, sortOrder, open = "" }) {
-  const suffix = PL_SECTIONS.includes(open) ? `/open/${open}` : "";
-  if (tab === "yearly") {
-    return `${year ? `/cash-flow/yearly/${year}` : "/cash-flow/yearly"}${suffix}`;
-  }
-  if (tab === "detail") {
-    return `/cash-flow/detail/${monthKeyToParam(month)}/${buildFilterSegment(filters)}/${sortKey}-${sortOrder}${suffix}`;
-  }
-  return `${month ? `/cash-flow/${monthKeyToParam(month)}` : "/cash-flow"}${suffix}`;
-}
-
 /**
  * Manage state and actions for the Cash Flow page.
  * This keeps the Vue view simple.
  */
 export function useCashFlowViewModel() {
-  const route = useRoute();
-  const router = useRouter();
   const { data, loading, error, rawResponse, store } = usePortfolioData();
 
   // 月次タブは月別集計だけで表示できるため、全明細（full）への昇格は
@@ -297,60 +152,9 @@ export function useCashFlowViewModel() {
     activeTab.value = "yearly";
   };
 
-  // 「月次に戻る」は、明細で見ている月の月次 URL へ進む。
-  // アコーディオンの開閉状態も引き継ぎ、同じ見た目に戻れるようにする。
-  const backToMonthly = () => {
-    const month = monthFilter.value || selectedMonth.value;
-    const path = buildCashFlowPath({ tab: "monthly", month, open: plOpenSection.value });
-    router.push({ path, hash: route.hash });
-  };
-
   // 明細の月絞り込みが年単位（"YYYY"）かどうか。年次から来た明細では
   // 「月次に戻る」ではなく「年次に戻る」にする。
   const isYearFilter = computed(() => /^\d{4}$/.test(monthFilter.value));
-
-  // 「年次に戻る」は、明細で見ている年の年次 URL へ進む。
-  const backToYearly = () => {
-    const path = buildCashFlowPath({
-      tab: "yearly",
-      year: monthFilter.value || selectedYear.value,
-      open: plOpenSection.value,
-    });
-    router.push({ path, hash: route.hash });
-  };
-
-  // P/L のアコーディオンでカテゴリを押したときの遷移。選んだ月と
-  // そのカテゴリ（大/小）で絞った明細 URL へ履歴を積んで進む
-  // （状態は URL から復元される。ブラウザの戻るで月次へ戻れる）。
-  // 明細 URL にも開いていた区分（/open/<区分>）を引き継ぎ、「月次に戻る」
-  // でも同じアコーディオンが開いた状態に戻れるようにする。
-  // ラベルは集計側の「大カテゴリ/小カテゴリ」表記で、小が無い場合は大だけ。
-  const jumpToCategoryDetail = ({ section = "", label = "", period = "" } = {}) => {
-    const [largeCategory = "", ...rest] = String(label ?? "").split("/");
-    const open = PL_SECTIONS.includes(section) ? section : "";
-    if (open) {
-      plOpenSection.value = open;
-    }
-    const path = buildCashFlowPath({
-      tab: "detail",
-      month: period || selectedMonth.value,
-      filters: {
-        type: "",
-        large: largeCategory,
-        small: rest.join("/"),
-        search: "",
-        includeTransfers: includeTransfers.value,
-      },
-      // 飛んだ先では、知りたい情報（金額の大きい支出）が上に来る並びにする。
-      // 支出はマイナスなので、金額の昇順＝大きい支出が先頭に来る。
-      sortKey: "amount",
-      sortOrder: "asc",
-      open,
-    });
-    if (path !== pathAndQueryOf(route.fullPath)) {
-      router.push({ path, hash: route.hash });
-    }
-  };
 
   // 月次タブの土台は月別集計（GAS の cashFlowMonthly）。明細が
   // recent スコープ（直近2か月）しか無くても、集計は全期間分あるため
@@ -565,81 +369,20 @@ export function useCashFlowViewModel() {
     includeTransfers.value = true;
   };
 
-  // URL → 状態。開いたときと、ブラウザの戻る・進むや外部からの遷移で
-  // URL が変わったときに状態を合わせる。
-  const applyRouteState = () => {
-    const parsed = parseCashFlowPath(route.fullPath);
-    if (!parsed) {
-      return;
-    }
-    activeTab.value = parsed.tab;
-    plOpenSection.value = parsed.open;
-    if (parsed.tab === "monthly" && parsed.month) {
-      selectedMonth.value = parsed.month;
-    }
-    if (parsed.tab === "yearly" && parsed.year) {
-      selectedYear.value = parsed.year;
-    }
-    if (parsed.tab === "detail") {
-      monthFilter.value = parsed.month;
-      typeFilter.value = parsed.filters.type;
-      largeCategoryFilter.value = parsed.filters.large;
-      smallCategoryFilter.value = parsed.filters.small;
-      searchFilter.value = parsed.filters.search;
-      includeTransfers.value = parsed.filters.includeTransfers;
-      sortKey.value = parsed.sort.key;
-      sortOrder.value = parsed.sort.order;
-    }
-  };
-
-  // 状態 → URL。状態から組み立てた URL が今の URL と同じなら何もしない
-  // （URL から状態を復元した直後は一致するので、ループにならない）。
-  // 共有トークンの #share ハッシュは遷移でも落とさない。
-  const navigateToCurrentState = () => {
-    const target = buildCashFlowPath({
-      tab: activeTab.value,
-      month: activeTab.value === "detail" ? monthFilter.value : selectedMonth.value,
-      year: activeTab.value === "yearly" ? selectedYear.value : "",
-      filters: {
-        type: typeFilter.value,
-        large: largeCategoryFilter.value,
-        small: smallCategoryFilter.value,
-        search: searchFilter.value,
-        includeTransfers: includeTransfers.value,
-      },
-      sortKey: sortKey.value,
-      sortOrder: sortOrder.value,
-      open: plOpenSection.value,
-    });
-    if (target === pathAndQueryOf(route.fullPath)) {
-      return;
-    }
-    router.replace({ path: target, hash: route.hash });
-  };
-  watch(
-    [
-      activeTab,
-      selectedMonth,
-      selectedYear,
-      plOpenSection,
-      monthFilter,
-      typeFilter,
-      largeCategoryFilter,
-      smallCategoryFilter,
-      searchFilter,
-      includeTransfers,
-      sortKey,
-      sortOrder,
-    ],
-    navigateToCurrentState,
-  );
-  watch(() => route.fullPath, () => {
-    applyRouteState();
+  const { backToMonthly, backToYearly, jumpToCategoryDetail } = useCashFlowRouteState({
+    activeTab,
+    selectedMonth,
+    selectedYear,
+    plOpenSection,
+    monthFilter,
+    typeFilter,
+    largeCategoryFilter,
+    smallCategoryFilter,
+    searchFilter,
+    includeTransfers,
+    sortKey,
+    sortOrder,
   });
-  applyRouteState();
-  // データが既に手元にあり月が決まっている場合（入口 /cash-flow など）は、
-  // ここで URL へ寄せておく。以後の変化は上の watch が追う。
-  navigateToCurrentState();
 
   return {
     loading,
