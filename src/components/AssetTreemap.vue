@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, watch, onUnmounted, computed } from 'vue';
+import { ref, onMounted, onUnmounted, computed } from 'vue';
 import * as d3 from 'd3';
 import { formatYen, formatSignedYen } from "@/domain/format";
 import { signedClass } from "@/domain/signed";
