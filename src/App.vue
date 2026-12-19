@@ -40,7 +40,7 @@ onMounted(() => {
         () => uiStore.privacyMode && !uiStore.privacySuspended,
       ),
       getCurrentSessionKey,
-      { isExpired: () => portfolioStore.isShareExpired() },
+      { isExpired: () => portfolioStore.isSessionExpired() },
     ),
   );
 });

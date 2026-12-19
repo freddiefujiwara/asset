@@ -39,6 +39,7 @@ function liveStore(overrides = {}) {
     fetchPortfolio: vi.fn(async () => {}),
     ensureFullData: vi.fn(async () => {}),
     ensureCurrentSession: vi.fn(),
+    isSessionExpiryKnown: vi.fn(() => true),
     ...overrides,
   };
 }
@@ -169,5 +170,31 @@ describe("asset WebMCP tools", () => {
       error: "Asset data is still loading. Try again in a moment.",
     });
     expect(loading.fetchPortfolio).not.toHaveBeenCalled();
+  });
+
+  it("asks the API afresh, and answers only with that answer, when the sign-in's expiry is unknown", async () => {
+    const fresh = normalizePortfolio({ ...payload, cashFlowMonthly: payload.cashFlowMonthly.slice(0, 1) });
+    // Data already loaded (two months) must not be what is answered.
+    const store = liveStore({ isSessionExpiryKnown: vi.fn(() => false), fetchPortfolio: vi.fn(async () => fresh) });
+    const result = await toolByName(store, "get_monthly_cash_flow").execute({});
+    expect(result.months.map((m) => m.month)).toEqual(["2026-11"]);
+    expect(store.fetchPortfolio).toHaveBeenCalledWith(undefined, { fresh: true });
+
+    await toolByName(store, "list_transactions").execute({});
+    expect(store.fetchPortfolio).toHaveBeenLastCalledWith("full", { fresh: true });
+    expect(store.ensureFullData).not.toHaveBeenCalled();
+  });
+
+  it("answers with an error when the fresh request publishes nothing", async () => {
+    const refused = liveStore({ isSessionExpiryKnown: vi.fn(() => false), fetchPortfolio: vi.fn(async () => null) });
+    expect(await toolByName(refused, "get_balance_sheet").execute({})).toEqual({
+      error: "No asset data. Sign in (or open a valid share link) first.",
+    });
+
+    const busy = liveStore({ isSessionExpiryKnown: vi.fn(() => false), loading: true });
+    expect(await toolByName(busy, "get_balance_sheet").execute({})).toEqual({
+      error: "Asset data is still loading. Try again in a moment.",
+    });
+    expect(busy.fetchPortfolio).not.toHaveBeenCalled();
   });
 });

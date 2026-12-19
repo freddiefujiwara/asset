@@ -41,6 +41,18 @@ async function loadData(store, { full = false } = {}) {
   // Data loaded under other credentials than the current ones is
   // dropped (and reloaded) rather than handed out.
   store.ensureCurrentSession();
+  if (!store.isSessionExpiryKnown()) {
+    // The page cannot tell whether this sign-in is still valid (a login
+    // saved before expiries were kept, or no expiry from the API), so
+    // never answer from what is already loaded: ask the API afresh
+    // (it checks the sign-in) and answer only with that answer. A
+    // refusal ends the sign-in in the store.
+    const fresh = store.loading ? null : await store.fetchPortfolio(full ? "full" : undefined, { fresh: true });
+    if (fresh) {
+      return { data: fresh };
+    }
+    return { error: store.loading ? LOADING_ERROR : NOT_LOADED_ERROR };
+  }
   if (!store.data && !store.loading) {
     await store.fetchPortfolio();
   }

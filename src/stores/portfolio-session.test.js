@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 import {
   getCurrentSessionKey,
+  SESSION_EXPIRY_STORAGE_KEY,
   SESSION_TOKEN_STORAGE_KEY,
+  SHARE_EXPIRY_STORAGE_KEY,
   SHARE_TOKEN_STORAGE_KEY,
   usePortfolioStore,
 } from "./portfolio";
@@ -329,6 +331,7 @@ describe("portfolio store: loads are tied to the sign-in they started under", ()
   });
 
   it("drops a share viewer's data once the link's expiry has passed", async () => {
+    vi.useFakeTimers({ now: Date.parse("2026-05-30T00:00:00Z"), toFake: ["Date"] });
     sessionStorage.setItem(SHARE_TOKEN_STORAGE_KEY, "share-a");
     const store = usePortfolioStore();
     const load = store.fetchPortfolio();
@@ -346,6 +349,151 @@ describe("portfolio store: loads are tied to the sign-in they started under", ()
     expect(store.familyConfig).toBeNull();
     expect(store.shareMode).toBe(true);
     expect(store.shareExpiresAt).toBe("2026-06-01T00:00:00Z");
+  });
+
+  describe("expiry is checked right before anything fetched is written", () => {
+    const START = Date.parse("2026-05-31T23:59:00Z");
+    const EXPIRES = "2026-06-01T00:00:00Z";
+    const AFTER = Date.parse("2026-06-01T00:00:01Z");
+    const shareAnswer = (yen) => ok({ ...payloadFor(yen), _share: { expires_at: EXPIRES } });
+
+    beforeEach(() => {
+      vi.useFakeTimers({ now: START, toFake: ["Date"] });
+    });
+
+    it("publishes nothing when a share link expires between the fetch and the commit", async () => {
+      sessionStorage.setItem(SHARE_TOKEN_STORAGE_KEY, "share-a");
+      const store = usePortfolioStore();
+      const load = store.fetchPortfolio();
+      net.answer("family_config:share-a", ok(DUMMY_FAMILY_CONFIG));
+      await flush();
+      vi.setSystemTime(AFTER);
+      net.answer("data:share-a", shareAnswer(1000));
+      await expect(load).resolves.toBeNull();
+
+      expect(store.data).toBeNull();
+      expect(store.familyConfig).toBeNull();
+      expect(store.shareMode).toBe(true);
+      expect(store.shareExpiresAt).toBe(EXPIRES);
+      expect(store.loading).toBe(false);
+    });
+
+    it("publishes nothing when the answer itself carries an expiry already past", async () => {
+      sessionStorage.setItem(SHARE_TOKEN_STORAGE_KEY, "share-a");
+      const store = usePortfolioStore();
+      vi.setSystemTime(AFTER);
+      const load = store.fetchPortfolio();
+      net.answer("family_config:share-a", ok(DUMMY_FAMILY_CONFIG));
+      net.answer("data:share-a", shareAnswer(1000));
+      await expect(load).resolves.toBeNull();
+      expect(store.data).toBeNull();
+    });
+
+    it("publishes nothing on a reload whose answer reports the link already expired", async () => {
+      sessionStorage.setItem(SHARE_TOKEN_STORAGE_KEY, "share-a");
+      const store = usePortfolioStore();
+      store.familyConfig = DUMMY_FAMILY_CONFIG; // held from an earlier load
+      vi.setSystemTime(AFTER);
+      const load = store.fetchPortfolio();
+      net.answer("data:share-a", shareAnswer(1000));
+      await expect(load).resolves.toBeNull();
+      expect(store.data).toBeNull();
+      expect(store.familyConfig).toBeNull();
+      expect(store.shareExpiresAt).toBe(EXPIRES);
+    });
+
+    it("publishes nothing when the link expires while the family config is still loading", async () => {
+      sessionStorage.setItem(SHARE_TOKEN_STORAGE_KEY, "share-a");
+      sessionStorage.setItem(SHARE_EXPIRY_STORAGE_KEY, JSON.stringify({ token: "share-a", expiresAt: EXPIRES }));
+      const store = usePortfolioStore();
+      const load = store.fetchPortfolio();
+      net.answer("data:share-a", shareAnswer(1000));
+      await flush();
+      vi.setSystemTime(AFTER);
+      net.answer("family_config:share-a", ok(DUMMY_FAMILY_CONFIG));
+      await expect(load).resolves.toBeNull();
+      expect(store.data).toBeNull();
+      expect(store.familyConfig).toBeNull();
+      expect(hasFamilyConfig()).toBe(false);
+    });
+
+    it("drops income and a newly issued share link when the owner session expired meanwhile", async () => {
+      localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, "owner-a");
+      localStorage.setItem(SESSION_EXPIRY_STORAGE_KEY, JSON.stringify({ token: "owner-a", expiresAt: EXPIRES }));
+      const store = usePortfolioStore();
+      const income = store.fetchIncome();
+      const issuing = store.issueShare();
+      vi.setSystemTime(AFTER);
+      net.answer("income:owner-a", ok({ income: [{ year: 2025, gross: 1 }] }));
+      await expect(income).resolves.toBeNull();
+      expect(store.income).toBeNull();
+      net.answer("issue_share:owner-a", ok({ share_token: "share-synthetic", expires_at: "2099-01-01T00:00:00Z" }));
+      await expect(issuing).rejects.toThrow("sign-in changed or expired");
+      expect(store.issuedShare).toBeNull();
+      expect(localStorage.getItem(SESSION_TOKEN_STORAGE_KEY)).toBeNull();
+      expect(store.error).toBe("AUTH 401: session expired or invalid");
+    });
+
+    it("publishes as usual while the expiry is still ahead", async () => {
+      localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, "owner-a");
+      localStorage.setItem(SESSION_EXPIRY_STORAGE_KEY, JSON.stringify({ token: "owner-a", expiresAt: EXPIRES }));
+      const store = usePortfolioStore();
+      const load = store.fetchPortfolio();
+      net.answer("family_config:owner-a", ok(DUMMY_FAMILY_CONFIG));
+      net.answer("data:owner-a", ok(payloadFor(1000)));
+      const data = await load;
+      expect(data).toEqual(store.data);
+      expect(data).not.toBeNull();
+      expect(store.isSessionExpired()).toBe(false);
+      expect(store.expireIfPast()).toBe(false);
+    });
+  });
+
+  it("a fresh load asks for the family config again and publishes the new one", async () => {
+    const store = await signedInWithData("owner-a", 1000);
+    const oldConfig = store.familyConfig;
+    const load = store.fetchPortfolio(undefined, { fresh: true });
+    const newConfig = { ...DUMMY_FAMILY_CONFIG, birthDates: { ...DUMMY_FAMILY_CONFIG.birthDates } };
+    net.answer("family_config:owner-a", ok(newConfig));
+    net.answer("data:owner-a", ok(payloadFor(1100)));
+    await load;
+    expect(store.familyConfig).toEqual(newConfig);
+    expect(store.familyConfig).not.toBe(oldConfig);
+    expect(store.data.holdings.cashLike[0]["残高"]).toBe("1100");
+  });
+
+  it("reads the current expiry from the saved credentials", () => {
+    const store = usePortfolioStore();
+    expect(store.currentExpiresAt()).toBe("");
+    expect(store.isSessionExpiryKnown()).toBe(false);
+
+    sessionStorage.setItem(SHARE_TOKEN_STORAGE_KEY, "share-a");
+    expect(store.currentExpiresAt()).toBe("");
+    store.shareMode = true;
+    store.shareExpiresAt = "2099-01-01T00:00:00Z";
+    expect(store.currentExpiresAt()).toBe("2099-01-01T00:00:00Z"); // known on the page only
+    sessionStorage.setItem(SHARE_EXPIRY_STORAGE_KEY, JSON.stringify({ token: "share-a", expiresAt: "2098-01-01T00:00:00Z" }));
+    expect(store.currentExpiresAt()).toBe("2098-01-01T00:00:00Z");
+
+    localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, "owner-a");
+    expect(store.currentExpiresAt()).toBe(""); // the owner session wins
+    expect(store.expireIfPast()).toBe(false);
+    expect(store.expireSessionIfPast()).toBe(false);
+  });
+
+  it("drops a saved expiry together with its session", async () => {
+    localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, "owner-a");
+    localStorage.setItem(SESSION_EXPIRY_STORAGE_KEY, JSON.stringify({ token: "owner-a", expiresAt: "2099-01-01T00:00:00Z" }));
+    const store = usePortfolioStore();
+    net.answer("revoke_session:owner-a", ok({ ok: true }));
+    await store.revokeSession();
+    expect(localStorage.getItem(SESSION_EXPIRY_STORAGE_KEY)).toBeNull();
+
+    // A sign-in without an expiry from the API leaves it unknown.
+    net.answer("exchange_session:", ok({ session_token: "owner-b" }));
+    await store.exchangeSession("google-id-token");
+    expect(localStorage.getItem(SESSION_EXPIRY_STORAGE_KEY)).toBeNull();
+    expect(store.isSessionExpiryKnown()).toBe(false);
   });
 
   it("expireShareIfPast defaults to the current time", () => {

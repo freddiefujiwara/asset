@@ -48,11 +48,30 @@ describe("App cross-screen integration", () => {
       revokeSession: vi.fn(() => {
         localStorage.removeItem("asset-session-token");
       }),
-      isShareExpired: vi.fn(() => false),
-      // Same contract as the real store: drop the data once the share
-      // link's expiry has passed.
-      expireShareIfPast: vi.fn(() => {
-        if (!portfolioStore.shareMode || !(Date.parse(portfolioStore.shareExpiresAt) <= Date.now())) return false;
+      hasSession: false,
+      sessionEpoch: 0,
+      // The owner session's saved expiry (the real store keeps it in
+      // localStorage beside the token).
+      sessionExpiresAt: "",
+      currentExpiresAt: vi.fn(() =>
+        localStorage.getItem("asset-session-token")
+          ? portfolioStore.sessionExpiresAt
+          : portfolioStore.shareMode
+            ? portfolioStore.shareExpiresAt
+            : "",
+      ),
+      isSessionExpired: vi.fn(() => Date.parse(portfolioStore.currentExpiresAt()) <= Date.now()),
+      // Same contract as the real store: an expired owner session is
+      // ended like an API refusal; an expired share link drops the data.
+      expireIfPast: vi.fn(() => {
+        if (!portfolioStore.isSessionExpired()) return false;
+        if (localStorage.getItem("asset-session-token")) {
+          localStorage.removeItem("asset-session-token");
+          portfolioStore.sessionExpiresAt = "";
+          portfolioStore.data = null;
+          portfolioStore.error = "AUTH 401: session expired or invalid";
+          return true;
+        }
         portfolioStore.data = null;
         return true;
       }),
@@ -234,6 +253,30 @@ describe("App cross-screen integration", () => {
       document.dispatchEvent(new Event("visibilitychange"));
       await nextTick();
       expect(wrapper.text()).toContain("リンクの有効期限が切れています");
+      wrapper.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("returns an owner to the sign-in gate with the expired message when the saved expiry passes", async () => {
+    vi.useFakeTimers({ now: new Date(2026, 5, 1, 9, 0) });
+    try {
+      localStorage.setItem("asset-session-token", "dummy-token");
+      portfolioStore.sessionExpiresAt = new Date(2026, 5, 1, 9, 30).toISOString();
+      portfolioStore.data = { totals: {} };
+      portfolioStore.source = "live";
+      const router = makeRouter("/balance-sheet");
+      await router.isReady();
+      const wrapper = mount(App, { global: { plugins: [router] } });
+      await nextTick();
+      expect(wrapper.text()).toContain("balance-sheet-view");
+
+      await vi.advanceTimersByTimeAsync(31 * 60_000);
+      await nextTick();
+      expect(wrapper.text()).toContain("Googleログインが必要です");
+      expect(wrapper.text()).toContain("ログインの有効期限が切れました。再度ログインしてください。");
+      expect(wrapper.text()).not.toContain("balance-sheet-view");
       wrapper.unmount();
     } finally {
       vi.useRealTimers();

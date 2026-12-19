@@ -200,24 +200,25 @@ export function useAppShellViewModel() {
   const applyAppUpdate = () => {
     window.location.replace(buildReloadUrl());
   };
-  // 一時アクセスリンクの期限が来たら、表示中のデータを捨てて
+  // ログインや一時アクセスリンクの期限（保存してあるもの）が来たら、
+  // 表示中のデータを捨てて、ログイン画面（期限切れの案内つき）か
   // 「期限切れ」の画面に切り替える（AIエージェント用の WebMCP ツールも
   // 同じ期限で答えなくなる）。スリープ中はタイマーが遅れるので、
   // 前面復帰のときにも確かめる。
   const MAX_TIMER_MS = 2_147_483_647;
-  let shareExpiryTimer = null;
-  const scheduleShareExpiry = () => {
-    clearTimeout(shareExpiryTimer);
-    shareExpiryTimer = null;
-    if (!portfolioStore.shareMode || portfolioStore.expireShareIfPast()) return;
-    const expiresMs = Date.parse(portfolioStore.shareExpiresAt);
+  let expiryTimer = null;
+  const scheduleExpiry = () => {
+    clearTimeout(expiryTimer);
+    expiryTimer = null;
+    if (portfolioStore.expireIfPast()) return;
+    const expiresMs = Date.parse(portfolioStore.currentExpiresAt());
     if (Number.isNaN(expiresMs)) return;
-    shareExpiryTimer = setTimeout(scheduleShareExpiry, Math.min(expiresMs - Date.now(), MAX_TIMER_MS));
+    expiryTimer = setTimeout(scheduleExpiry, Math.min(expiresMs - Date.now(), MAX_TIMER_MS));
   };
   const onVisibilityChange = () => {
     if (document.visibilityState === "visible") {
       maybeCheckForNewVersion();
-      portfolioStore.expireShareIfPast();
+      portfolioStore.expireIfPast();
     }
   };
 
@@ -243,12 +244,16 @@ export function useAppShellViewModel() {
 
   onUnmounted(() => {
     document.removeEventListener("visibilitychange", onVisibilityChange);
-    clearTimeout(shareExpiryTimer);
+    clearTimeout(expiryTimer);
   });
 
-  watch(() => [portfolioStore.shareMode, portfolioStore.shareExpiresAt], scheduleShareExpiry, {
-    immediate: true,
-  });
+  // sessionEpoch moves on every sign-in, sign-out and expiry, which is
+  // when the owner session's saved expiry changes.
+  watch(
+    () => [portfolioStore.shareMode, portfolioStore.shareExpiresAt, portfolioStore.hasSession, portfolioStore.sessionEpoch],
+    scheduleExpiry,
+    { immediate: true },
+  );
 
   watch(theme, (nextTheme) => {
     localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
