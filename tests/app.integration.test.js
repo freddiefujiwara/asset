@@ -202,6 +202,8 @@ describe("App cross-screen integration", () => {
         "list_holdings",
         "get_monthly_cash_flow",
         "list_transactions",
+        "issue_share_link",
+        "revoke_share_link",
       ]);
       const { signal } = registerTool.mock.calls[0][1];
       expect(signal.aborted).toBe(false);
