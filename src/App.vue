@@ -2,7 +2,8 @@
 import { onBeforeUnmount, onMounted } from "vue";
 import { RouterLink, RouterView } from "vue-router";
 import { useAppShellViewModel } from "@/features/app/useAppShellViewModel";
-import { registerWebMcpTools } from "@/webmcp";
+import { useUiStore } from "@/stores/ui";
+import { registerWebMcpTools, withPrivacyGuard } from "@/webmcp";
 import { createAssetWebMcpTools } from "@/webmcpTools";
 
 const {
@@ -30,7 +31,13 @@ const {
 // where the browser has no modelContext).
 let webMcpController = null;
 onMounted(() => {
-  webMcpController = registerWebMcpTools(createAssetWebMcpTools(portfolioStore));
+  const uiStore = useUiStore();
+  webMcpController = registerWebMcpTools(
+    withPrivacyGuard(
+      createAssetWebMcpTools(portfolioStore),
+      () => uiStore.privacyMode && !uiStore.privacySuspended,
+    ),
+  );
 });
 onBeforeUnmount(() => {
   webMcpController?.abort();
