@@ -588,7 +588,7 @@ describe("portfolio store", () => {
     it("fetches data with the share token from the URL hash", async () => {
       vi.stubGlobal("location", { hash: "#share=share-token-1" });
       const fetchMock = vi.fn().mockResolvedValue(
-        successResponse({ breakdown: [], _share: { expires_at: "2026-12-01T22:56:56.075Z" } }),
+        successResponse({ breakdown: [], _share: { expires_at: "2099-12-01T22:56:56.075Z" } }),
       );
       stubFetchWithFamilyConfig(fetchMock);
 
@@ -598,7 +598,7 @@ describe("portfolio store", () => {
       expect(fetchMock.mock.calls[0][0]).toContain("share_token=share-token-1");
       expect(store.shareMode).toBe(true);
       expect(store.hasSession).toBe(false);
-      expect(store.shareExpiresAt).toBe("2026-12-01T22:56:56.075Z");
+      expect(store.shareExpiresAt).toBe("2099-12-01T22:56:56.075Z");
       expect(store.source).toBe("live");
       expect(sessionStorage.getItem("asset-share-token")).toBe("share-token-1");
     });
@@ -665,7 +665,7 @@ describe("portfolio store", () => {
       const fetchMock = vi.fn().mockResolvedValue(
         successResponse({
           share_token: "issued-token",
-          expires_at: "2026-12-01T22:56:56.075Z",
+          expires_at: "2099-12-01T22:56:56.075Z",
           ttl_seconds: 2592000,
         }),
       );
@@ -676,7 +676,7 @@ describe("portfolio store", () => {
 
       expect(fetchMock.mock.calls[0][0]).toContain("action=issue_share");
       expect(fetchMock.mock.calls[0][0]).toContain("session_token=token-123");
-      expect(issued).toEqual({ token: "issued-token", expiresAt: "2026-12-01T22:56:56.075Z" });
+      expect(issued).toEqual({ token: "issued-token", expiresAt: "2099-12-01T22:56:56.075Z" });
       expect(store.issuedShare).toEqual(issued);
     });
 

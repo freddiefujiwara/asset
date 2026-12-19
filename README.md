@@ -368,6 +368,25 @@ User-adjustable parameters include:
 
 ---
 
+## 4.7 WebMCP Tools for AI Agents
+
+The app registers read-only [WebMCP](https://developer.chrome.com/docs/ai/webmcp) tools, so an AI agent in the browser can read the data without clicking through the pages. They use the portfolio store (same sign-in or share link, same fetch) and never return the mock data.
+
+- `get_balance_sheet`: total assets, liabilities and net worth, amount and count per category, and the risk-asset total with daily change and profit (`owner`).
+- `list_holdings`: holdings in one category, largest first (`category`, `owner`, `limit`).
+- `get_monthly_cash_flow`: monthly income, fixed, variable and special expenses and net, newest first (`months`).
+- `list_transactions`: cash flow rows, newest first (`month`, `search`, `type`, `include_transfers`, `limit`).
+
+WebMCP is a Chrome origin trial: the tools work only with the Chrome flag on or with an origin-trial token, and other browsers ignore them. Code: `src/webmcp.js` (helper) and `src/webmcpTools.js` (tools).
+
+While the page's hide-numbers mode is on, every tool answers with an error instead of the data. A share-link view, which shows the numbers, does not count as hidden.
+
+The tools also answer with an error when signed out, when the sign-in's or share link's expiry has passed (checked before the call and again before answering), or when the sign-in changed while a tool was running. Every load is tied to the sign-in it started under: after a sign-out, an account switch or an expiry, an answer still in flight is dropped and the loaded data, income and family config are cleared, so neither the screen nor a later tool call can show the old session's numbers. The expiry is checked again right before any fetched data (portfolio, family config, income, an issued share link) is written.
+
+The owner session's expiry (`expires_at` from `exchange_session`) and the share link's (`_share.expires_at`) are saved beside their token and restored with it after a reload. When the expiry is unknown (a login saved before expiries were kept, or none from the API), a tool never answers from already-loaded data: it asks the API afresh (data and family config), which checks the sign-in, and answers only with that answer. Any refusal of the owner session ends it. When a saved expiry passes, the screen moves to the sign-in gate (owner) or the expired notice (share link).
+
+---
+
 ## 5. Algorithm Details
 
 ## 5.1 Parsing Algorithms

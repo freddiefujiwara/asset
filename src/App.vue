@@ -1,6 +1,11 @@
 <script setup>
+import { onBeforeUnmount, onMounted } from "vue";
 import { RouterLink, RouterView } from "vue-router";
 import { useAppShellViewModel } from "@/features/app/useAppShellViewModel";
+import { useUiStore } from "@/stores/ui";
+import { registerWebMcpTools, withPrivacyGuard, withSessionGuard } from "@/webmcp";
+import { getCurrentSessionKey } from "@/stores/portfolio";
+import { createAssetWebMcpTools } from "@/webmcpTools";
 
 const {
   portfolioStore,
@@ -22,6 +27,26 @@ const {
   refreshData,
   logout,
 } = useAppShellViewModel();
+
+// WebMCP: expose read-only tools to AI agents in the browser (no-op
+// where the browser has no modelContext).
+let webMcpController = null;
+onMounted(() => {
+  const uiStore = useUiStore();
+  webMcpController = registerWebMcpTools(
+    withSessionGuard(
+      withPrivacyGuard(
+        createAssetWebMcpTools(portfolioStore),
+        () => uiStore.privacyMode && !uiStore.privacySuspended,
+      ),
+      getCurrentSessionKey,
+      { isExpired: () => portfolioStore.isSessionExpired() },
+    ),
+  );
+});
+onBeforeUnmount(() => {
+  webMcpController?.abort();
+});
 </script>
 
 <template>

@@ -1,8 +1,8 @@
 import { defineStore } from "pinia";
 import { normalizePortfolio } from "@/domain/normalize";
 import { normalizeIncomeRows } from "@/domain/income";
-import { parseShareToken } from "@/domain/share";
-import { setFamilyConfig } from "@/domain/familyConfig";
+import { parseShareToken, shareSecondsLeft } from "@/domain/share";
+import { resetFamilyConfig, setFamilyConfig } from "@/domain/familyConfig";
 import { isStagingBuild } from "@/staging-banner.js";
 import sampleApi from "@/mocks/sampleApi.json";
 import sampleFamilyConfig from "@/mocks/sampleFamilyConfig.json";
@@ -18,6 +18,30 @@ const storageKey = (base) => (isStagingBuild() ? `${base}:staging` : base);
 export const SESSION_TOKEN_STORAGE_KEY = storageKey("asset-session-token");
 const LEGACY_ID_TOKEN_STORAGE_KEY = "asset-google-id-token";
 export const SHARE_TOKEN_STORAGE_KEY = storageKey("asset-share-token");
+// Each saved credential's expiry is kept beside it as { token, expiresAt }
+// and believed only for that same token (another tab may have replaced
+// the token without it). A login saved before expiries were kept, or
+// one the API gave no expiry for, has none: its expiry is unknown.
+export const SESSION_EXPIRY_STORAGE_KEY = storageKey("asset-session-expiry");
+export const SHARE_EXPIRY_STORAGE_KEY = storageKey("asset-share-expiry");
+const SESSION_EXPIRED_AUTH_ERROR = "AUTH 401: session expired or invalid";
+
+function readExpiry(storage, key, token) {
+  try {
+    const record = JSON.parse(storage?.getItem(key) ?? "");
+    return record?.token === token && typeof record.expiresAt === "string" ? record.expiresAt : "";
+  } catch {
+    return "";
+  }
+}
+
+function writeExpiry(storage, key, token, expiresAt) {
+  if (token && typeof expiresAt === "string" && expiresAt) {
+    storage?.setItem(key, JSON.stringify({ token, expiresAt }));
+  } else {
+    storage?.removeItem(key);
+  }
+}
 
 // Sign-in uses a 30-day owner session issued by the API in exchange for
 // the (1-hour) Google ID token; the raw ID token is never stored.
@@ -25,12 +49,26 @@ function getSessionToken() {
   return globalThis.localStorage?.getItem(SESSION_TOKEN_STORAGE_KEY) ?? "";
 }
 
-function setSessionToken(token) {
+// The session and its expiry are saved, restored and dropped together.
+function setSessionToken(token, expiresAt = "") {
   if (token) {
     globalThis.localStorage?.setItem(SESSION_TOKEN_STORAGE_KEY, token);
   } else {
     globalThis.localStorage?.removeItem(SESSION_TOKEN_STORAGE_KEY);
   }
+  writeExpiry(globalThis.localStorage, SESSION_EXPIRY_STORAGE_KEY, token, expiresAt);
+}
+
+function getSessionExpiresAt(sessionToken) {
+  return readExpiry(globalThis.localStorage, SESSION_EXPIRY_STORAGE_KEY, sessionToken);
+}
+
+function getShareExpiresAt(shareToken) {
+  return readExpiry(globalThis.sessionStorage, SHARE_EXPIRY_STORAGE_KEY, shareToken);
+}
+
+function setShareExpiresAt(shareToken, expiresAt) {
+  writeExpiry(globalThis.sessionStorage, SHARE_EXPIRY_STORAGE_KEY, shareToken, expiresAt);
 }
 
 function clearLegacyIdToken() {
@@ -44,6 +82,30 @@ function getShareToken() {
     return fromHash;
   }
   return globalThis.sessionStorage?.getItem(SHARE_TOKEN_STORAGE_KEY) ?? "";
+}
+
+// Identifies the credentials a load runs under: the owner session
+// when there is one (it wins over a share token, as in fetchPortfolio),
+// otherwise the share token. "" means signed out. Data loaded under
+// one key must never be published or handed out under another.
+function sessionKeyFor(sessionToken, shareToken) {
+  if (sessionToken) {
+    return `session:${sessionToken}`;
+  }
+  return shareToken ? `share:${shareToken}` : "";
+}
+
+export function getCurrentSessionKey() {
+  return sessionKeyFor(getSessionToken(), getShareToken());
+}
+
+// The API answers a refused sign-in or share link with { status: 401 }
+// or { status: 403 } (and an error text) in an HTTP 200 body.
+function authRefusal(json) {
+  if (json?.status === 401 || json?.status === 403) {
+    return `AUTH ${json.status}: ${json.error ?? "unauthorized"}`;
+  }
+  return "";
 }
 
 function buildApiUrlWithSession(sessionToken, scope) {
@@ -127,20 +189,159 @@ export const usePortfolioStore = defineStore("portfolio", {
     income: null,
     incomeLoading: false,
     dataScope: "",
+    // Bumped whenever the sign-in ends or changes; a load that
+    // started under an older epoch never writes its result.
+    sessionEpoch: 0,
+    // The session key (see sessionKeyFor) the current data was loaded under.
+    dataSessionKey: "",
   }),
   actions: {
+    // Forget everything loaded for the current sign-in (data, income,
+    // family config, issued share link) and invalidate loads still in
+    // flight. Called on sign-out, sign-in, account switch and expiry.
+    resetSessionData() {
+      this.sessionEpoch += 1;
+      this.data = null;
+      this.rawResponse = null;
+      this.source = "";
+      this.dataScope = "";
+      this.dataSessionKey = "";
+      this.loading = false;
+      this.income = null;
+      this.incomeLoading = false;
+      this.familyConfig = null;
+      resetFamilyConfig();
+      this.issuedShare = null;
+      this.shareExpiresAt = "";
+    },
+
+    // True when a share link is open and the expiry the API gave for
+    // it has passed.
+    isShareExpired(nowMs = Date.now()) {
+      return this.shareMode && shareSecondsLeft(this.shareExpiresAt, nowMs) === 0;
+    },
+
+    // The expiry of the credentials in use now: the owner session's
+    // (saved with it at sign-in), else the share link's (saved with it
+    // when the API reported it). "" when unknown.
+    currentExpiresAt() {
+      const sessionToken = getSessionToken();
+      if (sessionToken) {
+        return getSessionExpiresAt(sessionToken);
+      }
+      const shareToken = getShareToken();
+      if (!shareToken) {
+        return "";
+      }
+      return getShareExpiresAt(shareToken) || (this.shareMode ? this.shareExpiresAt : "");
+    },
+
+    // Whether the page knows when the current sign-in ends. When it
+    // does not (a login saved before expiries were kept, or no expiry
+    // from the API), WebMCP tools must not answer from loaded data and
+    // ask the API afresh instead (see webmcpTools).
+    isSessionExpiryKnown(nowMs = Date.now()) {
+      return shareSecondsLeft(this.currentExpiresAt(), nowMs) !== null;
+    },
+
+    // True when the known expiry of the current sign-in has passed.
+    isSessionExpired(nowMs = Date.now()) {
+      return shareSecondsLeft(this.currentExpiresAt(), nowMs) === 0;
+    },
+
+    // End the owner session: forget it (and its expiry) and everything
+    // loaded under it. The screen's AUTH watcher then signs out.
+    endOwnerSession(authError) {
+      this.resetSessionData();
+      setSessionToken("");
+      this.hasSession = false;
+      this.error = authError;
+    },
+
+    // The API refused the credentials an authenticated fetch (portfolio,
+    // family config, income, share link issue or revoke) ran under.
+    // When they are still the current ones, end them the same way
+    // whichever fetch it was: an owner session is forgotten (with its
+    // expiry) and the screen signs out; a share link's data is dropped
+    // and the screen shows the expired notice. Everything loaded under
+    // them goes too. A refusal for credentials that have already been
+    // replaced or ended changes nothing. Returns whether it ended them.
+    endRefusedSignIn(authError, { sessionToken = "", shareToken = "", epoch = this.sessionEpoch } = {}) {
+      if (this.sessionEpoch !== epoch || getCurrentSessionKey() !== sessionKeyFor(sessionToken, shareToken)) {
+        return false;
+      }
+      if (sessionToken) {
+        this.endOwnerSession(authError);
+      } else {
+        this.resetSessionData();
+        this.error = authError;
+      }
+      return true;
+    },
+
+    // End the owner session once its saved expiry has passed, the same
+    // way as when the API refuses it.
+    expireSessionIfPast(nowMs = Date.now()) {
+      if (!getSessionToken() || !this.isSessionExpired(nowMs)) {
+        return false;
+      }
+      this.endOwnerSession(SESSION_EXPIRED_AUTH_ERROR);
+      return true;
+    },
+
+    // Called right before any fetched data is written to state (and by
+    // the screen's timer): ends whichever sign-in has expired.
+    expireIfPast(nowMs = Date.now()) {
+      if (this.expireSessionIfPast(nowMs)) {
+        return true;
+      }
+      if (!this.shareMode || getSessionToken()) {
+        return false;
+      }
+      // Bring a saved expiry back for the open link before checking it.
+      this.shareExpiresAt = this.currentExpiresAt();
+      return this.expireShareIfPast(nowMs);
+    },
+
+    // Drop the share viewer's data once the link's expiry has passed,
+    // so the screen moves to the expired notice instead of keeping
+    // numbers from a link that is no longer valid.
+    expireShareIfPast(nowMs = Date.now()) {
+      if (!this.isShareExpired(nowMs)) {
+        return false;
+      }
+      const expiresAt = this.shareExpiresAt;
+      this.resetSessionData();
+      this.shareExpiresAt = expiresAt;
+      return true;
+    },
+
+    // Drop data that was loaded under other credentials than the
+    // current ones (e.g. another tab signed in or out).
+    ensureCurrentSession() {
+      if (this.data && this.dataSessionKey !== getCurrentSessionKey()) {
+        this.resetSessionData();
+      }
+    },
+
     // The first load uses the recent scope (mfcf rows for the
     // latest two months plus the monthly living-cost aggregates),
     // which is all the home screen needs. Screens that need every
     // mfcf row (cash flow, FIRE simulator) call ensureFullData()
     // to upgrade. Once full data is held, later fetches keep the
     // full scope instead of silently downgrading.
-    async fetchPortfolio(scope = this.dataScope === "full" ? "full" : "recent") {
+    //
+    // Resolves to the data it published from the API, or null when it
+    // published none (already loading, refused, stale, expired, failed
+    // or sample data). `fresh` also reloads the family config, so that
+    // nothing in the answer comes from an earlier load (WebMCP tools
+    // use it when the sign-in's expiry is unknown).
+    async fetchPortfolio(scope = this.dataScope === "full" ? "full" : "recent", { fresh = false } = {}) {
       if (this.loading) {
-        return;
+        return null;
       }
       if (this.error.startsWith("CORS blocked")) {
-        return;
+        return null;
       }
 
       this.loading = true;
@@ -148,8 +349,33 @@ export const usePortfolioStore = defineStore("portfolio", {
       clearLegacyIdToken();
       const sessionToken = getSessionToken();
       const shareToken = sessionToken ? "" : getShareToken();
+      // Tag this load with the sign-in it started under. If the
+      // sign-in ends or changes before the answer arrives, the answer
+      // is dropped instead of being published under the new one.
+      const epoch = this.sessionEpoch;
+      const sessionKey = sessionKeyFor(sessionToken, shareToken);
+      const isStale = () => {
+        if (this.sessionEpoch !== epoch) {
+          return true;
+        }
+        if (getCurrentSessionKey() !== sessionKey) {
+          // The credentials changed without going through the store
+          // (another tab): what is loaded belongs to the old ones.
+          this.resetSessionData();
+          return true;
+        }
+        // The sign-in expired while this was loading.
+        return this.expireIfPast();
+      };
       this.shareMode = Boolean(shareToken);
       this.hasSession = Boolean(sessionToken);
+      // Restore the saved expiry with the share link it belongs to.
+      this.shareExpiresAt = shareToken ? getShareExpiresAt(shareToken) : "";
+      // A restored sign-in whose saved expiry has passed is ended
+      // without asking the API.
+      if (this.expireIfPast()) {
+        return null;
+      }
       const apiUrl = sessionToken
         ? buildApiUrlWithSession(sessionToken, scope)
         : shareToken
@@ -164,9 +390,9 @@ export const usePortfolioStore = defineStore("portfolio", {
       // promise never rejects; it resolves to the error instead,
       // so paths that never await it (auth failure, mock fallback)
       // do not leave an unhandled rejection behind.
-      const familyConfigPromise = this.familyConfig
+      const familyConfigPromise = this.familyConfig && !fresh
         ? null
-        : this.fetchFamilyConfig({ sessionToken, shareToken }).then(
+        : this.fetchFamilyConfig({ sessionToken, shareToken, epoch, replace: fresh }).then(
             () => null,
             (error) => error,
           );
@@ -177,16 +403,22 @@ export const usePortfolioStore = defineStore("portfolio", {
         }
 
         const json = await response.json();
-        if (json?.status === 401 || json?.status === 403) {
-          const authMessage = json.error ?? "unauthorized";
-          if (sessionToken && authMessage === "session expired or invalid") {
-            // The stored owner session is gone or expired; drop it so
-            // the shell returns to the Google sign-in gate.
-            setSessionToken("");
-            this.hasSession = false;
-          }
-
-          throw new Error(`AUTH ${json.status}: ${authMessage}`);
+        if (isStale()) {
+          return null;
+        }
+        const refusal = authRefusal(json);
+        if (refusal) {
+          // The API refused the sign-in or share link: it is over.
+          // An owner session is dropped (with its expiry) so the shell
+          // returns to the Google sign-in gate.
+          this.endRefusedSignIn(refusal, { sessionToken, shareToken, epoch });
+          return null;
+        }
+        // Save the link's expiry with it, so a reload restores it.
+        const shareExpiresAt = json?._share?.expires_at;
+        if (shareToken && typeof shareExpiresAt === "string" && shareExpiresAt) {
+          setShareExpiresAt(shareToken, shareExpiresAt);
+          this.shareExpiresAt = shareExpiresAt;
         }
 
         // The family config (owner suffixes, birth dates, FIRE
@@ -203,29 +435,38 @@ export const usePortfolioStore = defineStore("portfolio", {
         // load-before-data invariant only binds the first load.
         if (familyConfigPromise) {
           const configError = await familyConfigPromise;
+          // A refused family config already ended the sign-in (see
+          // fetchFamilyConfig), which makes this load stale.
+          if (isStale()) {
+            return null;
+          }
           if (configError) {
             this.error = configError?.message ?? "family config load failed";
             this.data = null;
             this.source = "";
             this.rawResponse = null;
-            return;
+            return null;
           }
         }
 
+        // Last check right before publishing (nothing is awaited
+        // between here and the assignments): the sign-in is still the
+        // same one and has not expired.
+        if (isStale()) {
+          return null;
+        }
         this.rawResponse = json;
-        this.shareExpiresAt = json?._share?.expires_at ?? "";
         const payload = json?.data ?? json;
         this.dataScope = payload?.mfcfScope ?? scope;
-        this.data = normalizePortfolio(payload);
+        const data = normalizePortfolio(payload);
+        this.data = data;
+        this.dataSessionKey = sessionKey;
         this.source = "live";
+        return data;
       } catch (error) {
         const message = error?.message ?? "unknown error";
-        if (message.startsWith("AUTH ")) {
-          this.error = message;
-          this.data = null;
-          this.source = "";
-          this.rawResponse = null;
-          return;
+        if (isStale()) {
+          return null;
         }
 
         if (shareToken) {
@@ -234,7 +475,7 @@ export const usePortfolioStore = defineStore("portfolio", {
           this.data = null;
           this.source = "";
           this.rawResponse = null;
-          return;
+          return null;
         }
 
         const isCorsError = message.toLowerCase().includes("failed to fetch");
@@ -243,7 +484,7 @@ export const usePortfolioStore = defineStore("portfolio", {
           this.data = null;
           this.source = "";
           this.rawResponse = null;
-          return;
+          return null;
         }
 
         if (sessionToken && message.toLowerCase().includes("load failed")) {
@@ -256,19 +497,25 @@ export const usePortfolioStore = defineStore("portfolio", {
           this.data = null;
           this.source = "";
           this.rawResponse = null;
-          return;
+          return null;
         }
 
         this.error = `${message} (fallback to mock)`;
         this.rawResponse = sampleApi;
         this.data = normalizePortfolio(sampleApi);
+        this.dataSessionKey = sessionKey;
         this.dataScope = "full";
         this.source = "mock";
         setFamilyConfig(sampleFamilyConfig);
         this.familyConfig = sampleFamilyConfig;
         this.income = normalizeIncomeRows(sampleIncome);
+        return null;
       } finally {
-        this.loading = false;
+        // A reset since the start already cleared the flag, and a
+        // newer load may own it now.
+        if (this.sessionEpoch === epoch) {
+          this.loading = false;
+        }
       }
     },
 
@@ -284,7 +531,9 @@ export const usePortfolioStore = defineStore("portfolio", {
     // Fetch the family config with the same credentials that just
     // authenticated the portfolio data (owner session or share
     // token). Throws on any failure; the caller decides the state.
-    async fetchFamilyConfig({ sessionToken = "", shareToken = "" } = {}) {
+    // `replace` publishes the answer over a config already held (a
+    // fresh load for a sign-in whose expiry is unknown).
+    async fetchFamilyConfig({ sessionToken = "", shareToken = "", epoch = this.sessionEpoch, replace = false } = {}) {
       const response = await fetchWithRetry(
         buildActionUrl("family_config", { sessionToken, shareToken }),
       );
@@ -292,15 +541,28 @@ export const usePortfolioStore = defineStore("portfolio", {
         throw new Error(`HTTP ${response.status}`);
       }
       const json = await response.json();
-      if (json?.status === 401 || json?.status === 403) {
-        throw new Error(`AUTH ${json.status}: ${json.error ?? "unauthorized"}`);
+      const refusal = authRefusal(json);
+      if (refusal) {
+        // Refused on its own (the portfolio fetch may have succeeded):
+        // end the sign-in all the same.
+        this.endRefusedSignIn(refusal, { sessionToken, shareToken, epoch });
+        throw new Error(refusal);
       }
       if (!json || !Array.isArray(json.ownerRules) || !json.birthDates) {
         throw new Error("family config response is invalid");
       }
+      // The sign-in ended, changed or expired while this was loading:
+      // the config belongs to the old one and must not be published.
+      if (
+        this.sessionEpoch !== epoch ||
+        getCurrentSessionKey() !== sessionKeyFor(sessionToken, shareToken) ||
+        this.expireIfPast()
+      ) {
+        throw new Error("sign-in changed or expired while loading the family config");
+      }
       // A load that finishes after another path already published
       // a config (e.g. the mock fallback) must not overwrite it.
-      if (this.familyConfig) {
+      if (this.familyConfig && !replace) {
         return this.familyConfig;
       }
       setFamilyConfig(json);
@@ -321,6 +583,8 @@ export const usePortfolioStore = defineStore("portfolio", {
       if (!sessionToken && !shareToken) {
         return null;
       }
+      const epoch = this.sessionEpoch;
+      const sessionKey = sessionKeyFor(sessionToken, shareToken);
       this.incomeLoading = true;
       try {
         const response = await fetch(buildActionUrl("income", { sessionToken, shareToken }));
@@ -328,7 +592,17 @@ export const usePortfolioStore = defineStore("portfolio", {
           return null;
         }
         const json = await response.json();
-        if (json?.status === 401 || json?.status === 403 || !Array.isArray(json?.income)) {
+        const refusal = authRefusal(json);
+        if (refusal) {
+          // A refused income load ends the sign-in like any other.
+          this.endRefusedSignIn(refusal, { sessionToken, shareToken, epoch });
+          return null;
+        }
+        if (!Array.isArray(json?.income)) {
+          return null;
+        }
+        // Loaded for a sign-in that has since ended, changed or expired.
+        if (this.sessionEpoch !== epoch || getCurrentSessionKey() !== sessionKey || this.expireIfPast()) {
           return null;
         }
         this.income = normalizeIncomeRows(json);
@@ -336,7 +610,9 @@ export const usePortfolioStore = defineStore("portfolio", {
       } catch {
         return null;
       } finally {
-        this.incomeLoading = false;
+        if (this.sessionEpoch === epoch) {
+          this.incomeLoading = false;
+        }
       }
     },
 
@@ -357,7 +633,11 @@ export const usePortfolioStore = defineStore("portfolio", {
       if (!json?.session_token) {
         return "";
       }
-      setSessionToken(json.session_token);
+      // A new sign-in: nothing loaded before it (another account, a
+      // share link, sample data) may carry over. The session's expiry
+      // is saved with it; without one from the API it stays unknown.
+      this.resetSessionData();
+      setSessionToken(json.session_token, json.expires_at);
       this.hasSession = true;
       return json.session_token;
     },
@@ -366,6 +646,7 @@ export const usePortfolioStore = defineStore("portfolio", {
     // copy is dropped even when the API call fails.
     async revokeSession() {
       const sessionToken = getSessionToken();
+      this.resetSessionData();
       setSessionToken("");
       this.hasSession = false;
       if (!sessionToken) {
@@ -379,30 +660,38 @@ export const usePortfolioStore = defineStore("portfolio", {
     },
 
     async issueShare() {
-      const response = await fetch(
-        buildActionUrl("issue_share", { sessionToken: getSessionToken() }),
-      );
+      const epoch = this.sessionEpoch;
+      const sessionToken = getSessionToken();
+      const response = await fetch(buildActionUrl("issue_share", { sessionToken }));
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
       const json = await response.json();
-      if (json && (json.status === 401 || json.status === 403)) {
-        throw new Error(`AUTH ${json.status}: ${json.error ?? "unauthorized"}`);
+      const refusal = authRefusal(json);
+      if (refusal) {
+        this.endRefusedSignIn(refusal, { sessionToken, epoch });
+        throw new Error(refusal);
+      }
+      // Signed out, switched or expired while the link was being issued.
+      if (this.sessionEpoch !== epoch || this.expireIfPast()) {
+        throw new Error("sign-in changed or expired while issuing the share link");
       }
       this.issuedShare = { token: json.share_token, expiresAt: json.expires_at };
       return this.issuedShare;
     },
 
     async revokeShare() {
-      const response = await fetch(
-        buildActionUrl("revoke_share", { sessionToken: getSessionToken() }),
-      );
+      const epoch = this.sessionEpoch;
+      const sessionToken = getSessionToken();
+      const response = await fetch(buildActionUrl("revoke_share", { sessionToken }));
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
       const json = await response.json();
-      if (json && (json.status === 401 || json.status === 403)) {
-        throw new Error(`AUTH ${json.status}: ${json.error ?? "unauthorized"}`);
+      const refusal = authRefusal(json);
+      if (refusal) {
+        this.endRefusedSignIn(refusal, { sessionToken, epoch });
+        throw new Error(refusal);
       }
       this.issuedShare = null;
     },
