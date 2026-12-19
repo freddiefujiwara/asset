@@ -503,3 +503,156 @@ describe("portfolio store: loads are tied to the sign-in they started under", ()
     expect(store.expireShareIfPast()).toBe(true);
   });
 });
+
+describe("portfolio store: an auth refusal on any authenticated fetch ends the sign-in", () => {
+  let net;
+
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    vi.unstubAllGlobals();
+    vi.stubGlobal("localStorage", memoryStorage());
+    vi.stubGlobal("sessionStorage", memoryStorage());
+    net = controllableFetch();
+    vi.stubGlobal("fetch", net.fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function signIn(token) {
+    localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, token);
+    localStorage.setItem(SESSION_EXPIRY_STORAGE_KEY, JSON.stringify({ token, expiresAt: "2099-01-01T00:00:00Z" }));
+    return usePortfolioStore();
+  }
+
+  async function signedInWithData(token, yen) {
+    const store = signIn(token);
+    const load = store.fetchPortfolio();
+    net.answer(`family_config:${token}`, ok(DUMMY_FAMILY_CONFIG));
+    net.answer(`data:${token}`, ok(payloadFor(yen)));
+    await load;
+    expect(store.source).toBe("live");
+    return store;
+  }
+
+  function expectOwnerSessionEnded(store, error) {
+    expect(localStorage.getItem(SESSION_TOKEN_STORAGE_KEY)).toBeNull();
+    expect(localStorage.getItem(SESSION_EXPIRY_STORAGE_KEY)).toBeNull();
+    expect(store.hasSession).toBe(false);
+    expect(store.error).toBe(error);
+    expect(store.data).toBeNull();
+    expect(store.familyConfig).toBeNull();
+    expect(store.income).toBeNull();
+    expect(store.issuedShare).toBeNull();
+    expect(getCurrentSessionKey()).toBe("");
+  }
+
+  it("ends the owner session when only the family config is refused", async () => {
+    const store = signIn("owner-a");
+    const load = store.fetchPortfolio();
+    net.answer("data:owner-a", ok(payloadFor(1000)));
+    net.answer("family_config:owner-a", ok({ status: 401, error: "session expired or invalid" }));
+    expect(await load).toBeNull();
+    expectOwnerSessionEnded(store, "AUTH 401: session expired or invalid");
+    expect(store.loading).toBe(false);
+  });
+
+  it("ends the owner session when a fresh reload's family config is refused (403)", async () => {
+    const store = await signedInWithData("owner-a", 1000);
+    const load = store.fetchPortfolio(undefined, { fresh: true });
+    net.answer("family_config:owner-a", ok({ status: 403, error: "forbidden email" }));
+    net.answer("data:owner-a", ok(payloadFor(1000)));
+    expect(await load).toBeNull();
+    expectOwnerSessionEnded(store, "AUTH 403: forbidden email");
+  });
+
+  it("ends the owner session when the income load is refused", async () => {
+    const store = await signedInWithData("owner-a", 1000);
+    const load = store.fetchIncome();
+    net.answer("income:owner-a", ok({ status: 401, error: "session expired or invalid" }));
+    expect(await load).toBeNull();
+    expectOwnerSessionEnded(store, "AUTH 401: session expired or invalid");
+    expect(store.incomeLoading).toBe(false);
+  });
+
+  it("ends the owner session when issuing a share link is refused", async () => {
+    const store = await signedInWithData("owner-a", 1000);
+    const issue = store.issueShare();
+    net.answer("issue_share:owner-a", ok({ status: 403, error: "forbidden email" }));
+    await expect(issue).rejects.toThrow("AUTH 403: forbidden email");
+    expectOwnerSessionEnded(store, "AUTH 403: forbidden email");
+  });
+
+  it("ends the owner session when revoking a share link is refused", async () => {
+    const store = await signedInWithData("owner-a", 1000);
+    store.issuedShare = { token: "share-z", expiresAt: "2099-01-01T00:00:00Z" };
+    const revoke = store.revokeShare();
+    net.answer("revoke_share:owner-a", ok({ status: 401 }));
+    await expect(revoke).rejects.toThrow("AUTH 401: unauthorized");
+    expectOwnerSessionEnded(store, "AUTH 401: unauthorized");
+  });
+
+  it("drops a share viewer's data when only the family config is refused", async () => {
+    sessionStorage.setItem(SHARE_TOKEN_STORAGE_KEY, "share-a");
+    const store = usePortfolioStore();
+    const load = store.fetchPortfolio();
+    net.answer("data:share-a", ok({ ...payloadFor(3000), _share: { expires_at: "2099-01-01T00:00:00Z" } }));
+    net.answer("family_config:share-a", ok({ status: 401, error: "share session expired or invalid" }));
+    expect(await load).toBeNull();
+    expect(store.error).toBe("AUTH 401: share session expired or invalid");
+    expect(store.data).toBeNull();
+    expect(store.familyConfig).toBeNull();
+    expect(store.shareMode).toBe(true);
+  });
+
+  it("drops a share viewer's data when the income load is refused", async () => {
+    sessionStorage.setItem(SHARE_TOKEN_STORAGE_KEY, "share-a");
+    const store = usePortfolioStore();
+    const load = store.fetchPortfolio();
+    net.answer("family_config:share-a", ok(DUMMY_FAMILY_CONFIG));
+    net.answer("data:share-a", ok({ ...payloadFor(3000), _share: { expires_at: "2099-01-01T00:00:00Z" } }));
+    await load;
+    expect(store.source).toBe("live");
+
+    const income = store.fetchIncome();
+    net.answer("income:share-a", ok({ status: 401, error: "share session expired or invalid" }));
+    expect(await income).toBeNull();
+    expect(store.error).toBe("AUTH 401: share session expired or invalid");
+    expect(store.data).toBeNull();
+    expect(store.shareMode).toBe(true);
+  });
+
+  it("leaves a newer sign-in alone when a refusal for the old one arrives late", async () => {
+    const store = await signedInWithData("owner-a", 1000);
+    const oldIncome = store.fetchIncome();
+    const oldIssue = store.issueShare();
+
+    net.answer("exchange_session:", ok({ session_token: "owner-b", expires_at: "2099-01-01T00:00:00Z" }));
+    await store.exchangeSession("google-id-token");
+    const loadB = store.fetchPortfolio();
+    net.answer("family_config:owner-b", ok(DUMMY_FAMILY_CONFIG));
+    net.answer("data:owner-b", ok(payloadFor(2000)));
+    await loadB;
+
+    net.answer("income:owner-a", ok({ status: 401, error: "session expired or invalid" }));
+    net.answer("issue_share:owner-a", ok({ status: 401, error: "session expired or invalid" }));
+    expect(await oldIncome).toBeNull();
+    await expect(oldIssue).rejects.toThrow("AUTH 401");
+
+    expect(localStorage.getItem(SESSION_TOKEN_STORAGE_KEY)).toBe("owner-b");
+    expect(store.hasSession).toBe(true);
+    expect(store.error).toBe("");
+    expect(store.data.holdings.cashLike[0]["残高"]).toBe("2000");
+  });
+
+  it("leaves a newer sign-in alone when another tab switched it before the refusal", async () => {
+    const store = await signedInWithData("owner-a", 1000);
+    const oldIncome = store.fetchIncome();
+    localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, "owner-b");
+    net.answer("income:owner-a", ok({ status: 401, error: "session expired or invalid" }));
+    expect(await oldIncome).toBeNull();
+    expect(localStorage.getItem(SESSION_TOKEN_STORAGE_KEY)).toBe("owner-b");
+    expect(store.error).toBe("");
+  });
+});

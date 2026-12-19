@@ -99,6 +99,15 @@ export function getCurrentSessionKey() {
   return sessionKeyFor(getSessionToken(), getShareToken());
 }
 
+// The API answers a refused sign-in or share link with { status: 401 }
+// or { status: 403 } (and an error text) in an HTTP 200 body.
+function authRefusal(json) {
+  if (json?.status === 401 || json?.status === 403) {
+    return `AUTH ${json.status}: ${json.error ?? "unauthorized"}`;
+  }
+  return "";
+}
+
 function buildApiUrlWithSession(sessionToken, scope) {
   /* v8 ignore start -- defensive: the only caller passes a non-empty token */
   if (!sessionToken) {
@@ -249,6 +258,27 @@ export const usePortfolioStore = defineStore("portfolio", {
       this.error = authError;
     },
 
+    // The API refused the credentials an authenticated fetch (portfolio,
+    // family config, income, share link issue or revoke) ran under.
+    // When they are still the current ones, end them the same way
+    // whichever fetch it was: an owner session is forgotten (with its
+    // expiry) and the screen signs out; a share link's data is dropped
+    // and the screen shows the expired notice. Everything loaded under
+    // them goes too. A refusal for credentials that have already been
+    // replaced or ended changes nothing. Returns whether it ended them.
+    endRefusedSignIn(authError, { sessionToken = "", shareToken = "", epoch = this.sessionEpoch } = {}) {
+      if (this.sessionEpoch !== epoch || getCurrentSessionKey() !== sessionKeyFor(sessionToken, shareToken)) {
+        return false;
+      }
+      if (sessionToken) {
+        this.endOwnerSession(authError);
+      } else {
+        this.resetSessionData();
+        this.error = authError;
+      }
+      return true;
+    },
+
     // End the owner session once its saved expiry has passed, the same
     // way as when the API refuses it.
     expireSessionIfPast(nowMs = Date.now()) {
@@ -376,17 +406,13 @@ export const usePortfolioStore = defineStore("portfolio", {
         if (isStale()) {
           return null;
         }
-        if (json?.status === 401 || json?.status === 403) {
-          const authMessage = json.error ?? "unauthorized";
-          if (sessionToken) {
-            // The API refused the stored owner session: it is over.
-            // Drop it (and its expiry) so the shell returns to the
-            // Google sign-in gate.
-            setSessionToken("");
-            this.hasSession = false;
-          }
-
-          throw new Error(`AUTH ${json.status}: ${authMessage}`);
+        const refusal = authRefusal(json);
+        if (refusal) {
+          // The API refused the sign-in or share link: it is over.
+          // An owner session is dropped (with its expiry) so the shell
+          // returns to the Google sign-in gate.
+          this.endRefusedSignIn(refusal, { sessionToken, shareToken, epoch });
+          return null;
         }
         // Save the link's expiry with it, so a reload restores it.
         const shareExpiresAt = json?._share?.expires_at;
@@ -409,6 +435,8 @@ export const usePortfolioStore = defineStore("portfolio", {
         // load-before-data invariant only binds the first load.
         if (familyConfigPromise) {
           const configError = await familyConfigPromise;
+          // A refused family config already ended the sign-in (see
+          // fetchFamilyConfig), which makes this load stale.
           if (isStale()) {
             return null;
           }
@@ -437,14 +465,6 @@ export const usePortfolioStore = defineStore("portfolio", {
         return data;
       } catch (error) {
         const message = error?.message ?? "unknown error";
-        if (message.startsWith("AUTH ")) {
-          // A refused sign-in or share link: forget everything loaded
-          // under it (income and family config too), and stop loads
-          // still in flight for it.
-          this.resetSessionData();
-          this.error = message;
-          return null;
-        }
         if (isStale()) {
           return null;
         }
@@ -521,8 +541,12 @@ export const usePortfolioStore = defineStore("portfolio", {
         throw new Error(`HTTP ${response.status}`);
       }
       const json = await response.json();
-      if (json?.status === 401 || json?.status === 403) {
-        throw new Error(`AUTH ${json.status}: ${json.error ?? "unauthorized"}`);
+      const refusal = authRefusal(json);
+      if (refusal) {
+        // Refused on its own (the portfolio fetch may have succeeded):
+        // end the sign-in all the same.
+        this.endRefusedSignIn(refusal, { sessionToken, shareToken, epoch });
+        throw new Error(refusal);
       }
       if (!json || !Array.isArray(json.ownerRules) || !json.birthDates) {
         throw new Error("family config response is invalid");
@@ -568,7 +592,13 @@ export const usePortfolioStore = defineStore("portfolio", {
           return null;
         }
         const json = await response.json();
-        if (json?.status === 401 || json?.status === 403 || !Array.isArray(json?.income)) {
+        const refusal = authRefusal(json);
+        if (refusal) {
+          // A refused income load ends the sign-in like any other.
+          this.endRefusedSignIn(refusal, { sessionToken, shareToken, epoch });
+          return null;
+        }
+        if (!Array.isArray(json?.income)) {
           return null;
         }
         // Loaded for a sign-in that has since ended, changed or expired.
@@ -631,15 +661,16 @@ export const usePortfolioStore = defineStore("portfolio", {
 
     async issueShare() {
       const epoch = this.sessionEpoch;
-      const response = await fetch(
-        buildActionUrl("issue_share", { sessionToken: getSessionToken() }),
-      );
+      const sessionToken = getSessionToken();
+      const response = await fetch(buildActionUrl("issue_share", { sessionToken }));
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
       const json = await response.json();
-      if (json && (json.status === 401 || json.status === 403)) {
-        throw new Error(`AUTH ${json.status}: ${json.error ?? "unauthorized"}`);
+      const refusal = authRefusal(json);
+      if (refusal) {
+        this.endRefusedSignIn(refusal, { sessionToken, epoch });
+        throw new Error(refusal);
       }
       // Signed out, switched or expired while the link was being issued.
       if (this.sessionEpoch !== epoch || this.expireIfPast()) {
@@ -650,15 +681,17 @@ export const usePortfolioStore = defineStore("portfolio", {
     },
 
     async revokeShare() {
-      const response = await fetch(
-        buildActionUrl("revoke_share", { sessionToken: getSessionToken() }),
-      );
+      const epoch = this.sessionEpoch;
+      const sessionToken = getSessionToken();
+      const response = await fetch(buildActionUrl("revoke_share", { sessionToken }));
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
       const json = await response.json();
-      if (json && (json.status === 401 || json.status === 403)) {
-        throw new Error(`AUTH ${json.status}: ${json.error ?? "unauthorized"}`);
+      const refusal = authRefusal(json);
+      if (refusal) {
+        this.endRefusedSignIn(refusal, { sessionToken, epoch });
+        throw new Error(refusal);
       }
       this.issuedShare = null;
     },

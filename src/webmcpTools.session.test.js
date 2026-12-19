@@ -165,6 +165,24 @@ describe("WebMCP tools across sign-in changes", () => {
       expect(await listCash(guardedTools(store))).toEqual({ error: SESSION_CHANGED_ERROR });
     });
 
+    it("refuses with an error and ends the owner session when only the family config is refused", async () => {
+      vi.stubGlobal("fetch", vi.fn(async (url) => {
+        const params = new URL(String(url)).searchParams;
+        if (params.get("action") === "family_config") return ok({ status: 401, error: "session expired or invalid" });
+        return ok({ details__portfolio_det_depo__t0: [{ "種類・名称": "預金-owner-a", "残高": "1000", "保有金融機関": "銀行" }] });
+      }));
+      localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, "owner-a");
+      const store = usePortfolioStore();
+      const result = await listCash(guardedTools(store));
+      expect(result.error).toEqual(expect.any(String));
+      expect(result.items).toBeUndefined();
+      expect(localStorage.getItem(SESSION_TOKEN_STORAGE_KEY)).toBeNull();
+      expect(store.hasSession).toBe(false);
+      expect(store.data).toBeNull();
+      expect(store.error).toBe("AUTH 401: session expired or invalid");
+      expect(await listCash(guardedTools(store))).toEqual({ error: expect.any(String) });
+    });
+
     it("also refuses with an error for any other refusal of the owner session", async () => {
       vi.stubGlobal("fetch", vi.fn(async () => ok({ status: 403, error: "forbidden email" })));
       localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, "owner-a");
