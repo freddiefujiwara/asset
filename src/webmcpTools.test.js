@@ -38,6 +38,7 @@ function liveStore(overrides = {}) {
     dataScope: "full",
     fetchPortfolio: vi.fn(async () => {}),
     ensureFullData: vi.fn(async () => {}),
+    ensureCurrentSession: vi.fn(),
     ...overrides,
   };
 }

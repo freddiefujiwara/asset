@@ -381,6 +381,8 @@ WebMCP is a Chrome origin trial: the tools work only with the Chrome flag on or 
 
 While the page's hide-numbers mode is on, every tool answers with an error instead of the data. A share-link view, which shows the numbers, does not count as hidden.
 
+The tools also answer with an error when signed out, when a share link's expiry has passed (checked before the call and again before answering), or when the sign-in changed while a tool was running. Every load is tied to the sign-in it started under: after a sign-out, an account switch or an expiry, an answer still in flight is dropped and the loaded data, income and family config are cleared, so neither the screen nor a later tool call can show the old session's numbers. A share viewer's screen switches to the expired notice when the link's expiry passes.
+
 ---
 
 ## 5. Algorithm Details

@@ -38,6 +38,9 @@ const optionalNumber = (row, key) => (row && key in row ? toNumber(row[key]) : n
  * `full` upgrades a recent-scope load to every cash flow row.
  */
 async function loadData(store, { full = false } = {}) {
+  // Data loaded under other credentials than the current ones is
+  // dropped (and reloaded) rather than handed out.
+  store.ensureCurrentSession();
   if (!store.data && !store.loading) {
     await store.fetchPortfolio();
   }

@@ -1,8 +1,8 @@
 import { defineStore } from "pinia";
 import { normalizePortfolio } from "@/domain/normalize";
 import { normalizeIncomeRows } from "@/domain/income";
-import { parseShareToken } from "@/domain/share";
-import { setFamilyConfig } from "@/domain/familyConfig";
+import { parseShareToken, shareSecondsLeft } from "@/domain/share";
+import { resetFamilyConfig, setFamilyConfig } from "@/domain/familyConfig";
 import { isStagingBuild } from "@/staging-banner.js";
 import sampleApi from "@/mocks/sampleApi.json";
 import sampleFamilyConfig from "@/mocks/sampleFamilyConfig.json";
@@ -44,6 +44,21 @@ function getShareToken() {
     return fromHash;
   }
   return globalThis.sessionStorage?.getItem(SHARE_TOKEN_STORAGE_KEY) ?? "";
+}
+
+// Identifies the credentials a load runs under: the owner session
+// when there is one (it wins over a share token, as in fetchPortfolio),
+// otherwise the share token. "" means signed out. Data loaded under
+// one key must never be published or handed out under another.
+function sessionKeyFor(sessionToken, shareToken) {
+  if (sessionToken) {
+    return `session:${sessionToken}`;
+  }
+  return shareToken ? `share:${shareToken}` : "";
+}
+
+export function getCurrentSessionKey() {
+  return sessionKeyFor(getSessionToken(), getShareToken());
 }
 
 function buildApiUrlWithSession(sessionToken, scope) {
@@ -127,8 +142,60 @@ export const usePortfolioStore = defineStore("portfolio", {
     income: null,
     incomeLoading: false,
     dataScope: "",
+    // Bumped whenever the sign-in ends or changes; a load that
+    // started under an older epoch never writes its result.
+    sessionEpoch: 0,
+    // The session key (see sessionKeyFor) the current data was loaded under.
+    dataSessionKey: "",
   }),
   actions: {
+    // Forget everything loaded for the current sign-in (data, income,
+    // family config, issued share link) and invalidate loads still in
+    // flight. Called on sign-out, sign-in, account switch and expiry.
+    resetSessionData() {
+      this.sessionEpoch += 1;
+      this.data = null;
+      this.rawResponse = null;
+      this.source = "";
+      this.dataScope = "";
+      this.dataSessionKey = "";
+      this.loading = false;
+      this.income = null;
+      this.incomeLoading = false;
+      this.familyConfig = null;
+      resetFamilyConfig();
+      this.issuedShare = null;
+      this.shareExpiresAt = "";
+    },
+
+    // True when a share link is open and the expiry the API gave for
+    // it has passed. Owner sessions have no expiry known to the page:
+    // the API refuses them, and that refusal clears the session.
+    isShareExpired(nowMs = Date.now()) {
+      return this.shareMode && shareSecondsLeft(this.shareExpiresAt, nowMs) === 0;
+    },
+
+    // Drop the share viewer's data once the link's expiry has passed,
+    // so the screen moves to the expired notice instead of keeping
+    // numbers from a link that is no longer valid.
+    expireShareIfPast(nowMs = Date.now()) {
+      if (!this.isShareExpired(nowMs)) {
+        return false;
+      }
+      const expiresAt = this.shareExpiresAt;
+      this.resetSessionData();
+      this.shareExpiresAt = expiresAt;
+      return true;
+    },
+
+    // Drop data that was loaded under other credentials than the
+    // current ones (e.g. another tab signed in or out).
+    ensureCurrentSession() {
+      if (this.data && this.dataSessionKey !== getCurrentSessionKey()) {
+        this.resetSessionData();
+      }
+    },
+
     // The first load uses the recent scope (mfcf rows for the
     // latest two months plus the monthly living-cost aggregates),
     // which is all the home screen needs. Screens that need every
@@ -148,6 +215,23 @@ export const usePortfolioStore = defineStore("portfolio", {
       clearLegacyIdToken();
       const sessionToken = getSessionToken();
       const shareToken = sessionToken ? "" : getShareToken();
+      // Tag this load with the sign-in it started under. If the
+      // sign-in ends or changes before the answer arrives, the answer
+      // is dropped instead of being published under the new one.
+      const epoch = this.sessionEpoch;
+      const sessionKey = sessionKeyFor(sessionToken, shareToken);
+      const isStale = () => {
+        if (this.sessionEpoch !== epoch) {
+          return true;
+        }
+        if (getCurrentSessionKey() !== sessionKey) {
+          // The credentials changed without going through the store
+          // (another tab): what is loaded belongs to the old ones.
+          this.resetSessionData();
+          return true;
+        }
+        return false;
+      };
       this.shareMode = Boolean(shareToken);
       this.hasSession = Boolean(sessionToken);
       const apiUrl = sessionToken
@@ -166,7 +250,7 @@ export const usePortfolioStore = defineStore("portfolio", {
       // do not leave an unhandled rejection behind.
       const familyConfigPromise = this.familyConfig
         ? null
-        : this.fetchFamilyConfig({ sessionToken, shareToken }).then(
+        : this.fetchFamilyConfig({ sessionToken, shareToken, epoch }).then(
             () => null,
             (error) => error,
           );
@@ -177,6 +261,9 @@ export const usePortfolioStore = defineStore("portfolio", {
         }
 
         const json = await response.json();
+        if (isStale()) {
+          return;
+        }
         if (json?.status === 401 || json?.status === 403) {
           const authMessage = json.error ?? "unauthorized";
           if (sessionToken && authMessage === "session expired or invalid") {
@@ -203,6 +290,9 @@ export const usePortfolioStore = defineStore("portfolio", {
         // load-before-data invariant only binds the first load.
         if (familyConfigPromise) {
           const configError = await familyConfigPromise;
+          if (isStale()) {
+            return;
+          }
           if (configError) {
             this.error = configError?.message ?? "family config load failed";
             this.data = null;
@@ -217,14 +307,19 @@ export const usePortfolioStore = defineStore("portfolio", {
         const payload = json?.data ?? json;
         this.dataScope = payload?.mfcfScope ?? scope;
         this.data = normalizePortfolio(payload);
+        this.dataSessionKey = sessionKey;
         this.source = "live";
       } catch (error) {
         const message = error?.message ?? "unknown error";
         if (message.startsWith("AUTH ")) {
+          // A refused sign-in or share link: forget everything loaded
+          // under it (income and family config too), and stop loads
+          // still in flight for it.
+          this.resetSessionData();
           this.error = message;
-          this.data = null;
-          this.source = "";
-          this.rawResponse = null;
+          return;
+        }
+        if (isStale()) {
           return;
         }
 
@@ -262,13 +357,18 @@ export const usePortfolioStore = defineStore("portfolio", {
         this.error = `${message} (fallback to mock)`;
         this.rawResponse = sampleApi;
         this.data = normalizePortfolio(sampleApi);
+        this.dataSessionKey = sessionKey;
         this.dataScope = "full";
         this.source = "mock";
         setFamilyConfig(sampleFamilyConfig);
         this.familyConfig = sampleFamilyConfig;
         this.income = normalizeIncomeRows(sampleIncome);
       } finally {
-        this.loading = false;
+        // A reset since the start already cleared the flag, and a
+        // newer load may own it now.
+        if (this.sessionEpoch === epoch) {
+          this.loading = false;
+        }
       }
     },
 
@@ -284,7 +384,7 @@ export const usePortfolioStore = defineStore("portfolio", {
     // Fetch the family config with the same credentials that just
     // authenticated the portfolio data (owner session or share
     // token). Throws on any failure; the caller decides the state.
-    async fetchFamilyConfig({ sessionToken = "", shareToken = "" } = {}) {
+    async fetchFamilyConfig({ sessionToken = "", shareToken = "", epoch = this.sessionEpoch } = {}) {
       const response = await fetchWithRetry(
         buildActionUrl("family_config", { sessionToken, shareToken }),
       );
@@ -297,6 +397,11 @@ export const usePortfolioStore = defineStore("portfolio", {
       }
       if (!json || !Array.isArray(json.ownerRules) || !json.birthDates) {
         throw new Error("family config response is invalid");
+      }
+      // The sign-in ended or changed while this was loading: the
+      // config belongs to the old one and must not be published.
+      if (this.sessionEpoch !== epoch || getCurrentSessionKey() !== sessionKeyFor(sessionToken, shareToken)) {
+        throw new Error("sign-in changed while loading the family config");
       }
       // A load that finishes after another path already published
       // a config (e.g. the mock fallback) must not overwrite it.
@@ -321,6 +426,8 @@ export const usePortfolioStore = defineStore("portfolio", {
       if (!sessionToken && !shareToken) {
         return null;
       }
+      const epoch = this.sessionEpoch;
+      const sessionKey = sessionKeyFor(sessionToken, shareToken);
       this.incomeLoading = true;
       try {
         const response = await fetch(buildActionUrl("income", { sessionToken, shareToken }));
@@ -331,12 +438,18 @@ export const usePortfolioStore = defineStore("portfolio", {
         if (json?.status === 401 || json?.status === 403 || !Array.isArray(json?.income)) {
           return null;
         }
+        // Loaded for a sign-in that has since ended or changed.
+        if (this.sessionEpoch !== epoch || getCurrentSessionKey() !== sessionKey) {
+          return null;
+        }
         this.income = normalizeIncomeRows(json);
         return this.income;
       } catch {
         return null;
       } finally {
-        this.incomeLoading = false;
+        if (this.sessionEpoch === epoch) {
+          this.incomeLoading = false;
+        }
       }
     },
 
@@ -357,6 +470,9 @@ export const usePortfolioStore = defineStore("portfolio", {
       if (!json?.session_token) {
         return "";
       }
+      // A new sign-in: nothing loaded before it (another account, a
+      // share link, sample data) may carry over.
+      this.resetSessionData();
       setSessionToken(json.session_token);
       this.hasSession = true;
       return json.session_token;
@@ -366,6 +482,7 @@ export const usePortfolioStore = defineStore("portfolio", {
     // copy is dropped even when the API call fails.
     async revokeSession() {
       const sessionToken = getSessionToken();
+      this.resetSessionData();
       setSessionToken("");
       this.hasSession = false;
       if (!sessionToken) {
@@ -379,6 +496,7 @@ export const usePortfolioStore = defineStore("portfolio", {
     },
 
     async issueShare() {
+      const epoch = this.sessionEpoch;
       const response = await fetch(
         buildActionUrl("issue_share", { sessionToken: getSessionToken() }),
       );
@@ -388,6 +506,10 @@ export const usePortfolioStore = defineStore("portfolio", {
       const json = await response.json();
       if (json && (json.status === 401 || json.status === 403)) {
         throw new Error(`AUTH ${json.status}: ${json.error ?? "unauthorized"}`);
+      }
+      // Signed out (or switched) while the link was being issued.
+      if (this.sessionEpoch !== epoch) {
+        throw new Error("sign-in changed while issuing the share link");
       }
       this.issuedShare = { token: json.share_token, expiresAt: json.expires_at };
       return this.issuedShare;

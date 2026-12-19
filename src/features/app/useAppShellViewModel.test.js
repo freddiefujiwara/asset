@@ -26,6 +26,7 @@ vi.mock("@/stores/portfolio", () => ({
     fetchPortfolio: vi.fn(),
     exchangeSession: vi.fn(async () => "session-token"),
     revokeSession: vi.fn(),
+    expireShareIfPast: vi.fn(() => false),
   }),
 }));
 const uiMock = { privacyMode: false, togglePrivacy: vi.fn(), setPrivacySuspended: vi.fn() };

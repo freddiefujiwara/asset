@@ -200,8 +200,25 @@ export function useAppShellViewModel() {
   const applyAppUpdate = () => {
     window.location.replace(buildReloadUrl());
   };
+  // 一時アクセスリンクの期限が来たら、表示中のデータを捨てて
+  // 「期限切れ」の画面に切り替える（AIエージェント用の WebMCP ツールも
+  // 同じ期限で答えなくなる）。スリープ中はタイマーが遅れるので、
+  // 前面復帰のときにも確かめる。
+  const MAX_TIMER_MS = 2_147_483_647;
+  let shareExpiryTimer = null;
+  const scheduleShareExpiry = () => {
+    clearTimeout(shareExpiryTimer);
+    shareExpiryTimer = null;
+    if (!portfolioStore.shareMode || portfolioStore.expireShareIfPast()) return;
+    const expiresMs = Date.parse(portfolioStore.shareExpiresAt);
+    if (Number.isNaN(expiresMs)) return;
+    shareExpiryTimer = setTimeout(scheduleShareExpiry, Math.min(expiresMs - Date.now(), MAX_TIMER_MS));
+  };
   const onVisibilityChange = () => {
-    if (document.visibilityState === "visible") maybeCheckForNewVersion();
+    if (document.visibilityState === "visible") {
+      maybeCheckForNewVersion();
+      portfolioStore.expireShareIfPast();
+    }
   };
 
   onMounted(() => {
@@ -226,6 +243,11 @@ export function useAppShellViewModel() {
 
   onUnmounted(() => {
     document.removeEventListener("visibilitychange", onVisibilityChange);
+    clearTimeout(shareExpiryTimer);
+  });
+
+  watch(() => [portfolioStore.shareMode, portfolioStore.shareExpiresAt], scheduleShareExpiry, {
+    immediate: true,
   });
 
   watch(theme, (nextTheme) => {

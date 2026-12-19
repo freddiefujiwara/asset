@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import { createRouter, createMemoryHistory } from "vue-router";
 import { defineComponent, reactive, nextTick } from "vue";
@@ -10,6 +10,7 @@ let fetchPortfolioMock;
 
 vi.mock("@/stores/portfolio", () => ({
   SESSION_TOKEN_STORAGE_KEY: "asset-session-token",
+  getCurrentSessionKey: () => localStorage.getItem("asset-session-token") || "",
   usePortfolioStore: () => portfolioStore,
 }));
 
@@ -46,6 +47,14 @@ describe("App cross-screen integration", () => {
       fetchPortfolio: fetchPortfolioMock,
       revokeSession: vi.fn(() => {
         localStorage.removeItem("asset-session-token");
+      }),
+      isShareExpired: vi.fn(() => false),
+      // Same contract as the real store: drop the data once the share
+      // link's expiry has passed.
+      expireShareIfPast: vi.fn(() => {
+        if (!portfolioStore.shareMode || !(Date.parse(portfolioStore.shareExpiresAt) <= Date.now())) return false;
+        portfolioStore.data = null;
+        return true;
       }),
     });
 
@@ -117,6 +126,9 @@ describe("App cross-screen integration", () => {
   });
 
   it("renders share content with the share banner and no login gate", async () => {
+    // Before the link's expiry (after it, the expired notice shows).
+    vi.useFakeTimers({ now: new Date(2026, 11, 1), toFake: ["Date"] });
+    onTestFinished(() => vi.useRealTimers());
     portfolioStore.shareMode = true;
     portfolioStore.data = { totals: {} };
     portfolioStore.source = "live";
@@ -179,5 +191,70 @@ describe("App cross-screen integration", () => {
     } finally {
       delete document.modelContext;
     }
+  });
+  it("switches a share viewer to the expired notice when the link's expiry passes", async () => {
+    vi.useFakeTimers({ now: new Date(2026, 5, 1, 9, 0) });
+    try {
+      portfolioStore.shareMode = true;
+      portfolioStore.data = { totals: {} };
+      portfolioStore.source = "live";
+      portfolioStore.shareExpiresAt = new Date(2026, 5, 1, 9, 30).toISOString();
+      const router = makeRouter("/balance-sheet");
+      await router.isReady();
+      const wrapper = mount(App, { global: { plugins: [router] } });
+      await nextTick();
+      expect(wrapper.text()).toContain("balance-sheet-view");
+
+      await vi.advanceTimersByTimeAsync(29 * 60_000);
+      expect(wrapper.text()).toContain("balance-sheet-view");
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(wrapper.text()).toContain("リンクの有効期限が切れています");
+      expect(wrapper.text()).not.toContain("balance-sheet-view");
+      wrapper.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("checks the share expiry again when the page comes back to the front", async () => {
+    vi.useFakeTimers({ now: new Date(2026, 5, 1, 9, 0) });
+    try {
+      portfolioStore.shareMode = true;
+      portfolioStore.data = { totals: {} };
+      portfolioStore.source = "live";
+      portfolioStore.shareExpiresAt = new Date(2026, 5, 1, 9, 30).toISOString();
+      const router = makeRouter("/balance-sheet");
+      await router.isReady();
+      const wrapper = mount(App, { global: { plugins: [router] } });
+      await nextTick();
+
+      // A sleeping phone delays timers: only the clock moves on.
+      vi.setSystemTime(new Date(2026, 5, 1, 10, 0));
+      document.dispatchEvent(new Event("visibilitychange"));
+      await nextTick();
+      expect(wrapper.text()).toContain("リンクの有効期限が切れています");
+      wrapper.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows nothing new for a share link whose expiry is unknown or already passed at open", async () => {
+    portfolioStore.shareMode = true;
+    portfolioStore.data = { totals: {} };
+    portfolioStore.source = "live";
+    portfolioStore.shareExpiresAt = "";
+    const router = makeRouter("/balance-sheet");
+    await router.isReady();
+    const wrapper = mount(App, { global: { plugins: [router] } });
+    await nextTick();
+    expect(wrapper.text()).toContain("balance-sheet-view");
+
+    portfolioStore.shareExpiresAt = new Date(2000, 0, 1).toISOString();
+    await nextTick();
+    await nextTick();
+    expect(wrapper.text()).toContain("リンクの有効期限が切れています");
+    wrapper.unmount();
   });
 });
