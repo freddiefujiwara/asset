@@ -3,7 +3,8 @@ import { onBeforeUnmount, onMounted } from "vue";
 import { RouterLink, RouterView } from "vue-router";
 import { useAppShellViewModel } from "@/features/app/useAppShellViewModel";
 import { useUiStore } from "@/stores/ui";
-import { registerWebMcpTools, withPrivacyGuard } from "@/webmcp";
+import { registerWebMcpTools, withPrivacyGuard, withSessionGuard } from "@/webmcp";
+import { SESSION_TOKEN_STORAGE_KEY, SHARE_TOKEN_STORAGE_KEY } from "@/stores/portfolio";
 import { createAssetWebMcpTools } from "@/webmcpTools";
 
 const {
@@ -33,9 +34,15 @@ let webMcpController = null;
 onMounted(() => {
   const uiStore = useUiStore();
   webMcpController = registerWebMcpTools(
-    withPrivacyGuard(
-      createAssetWebMcpTools(portfolioStore),
-      () => uiStore.privacyMode && !uiStore.privacySuspended,
+    withSessionGuard(
+      withPrivacyGuard(
+        createAssetWebMcpTools(portfolioStore),
+        () => uiStore.privacyMode && !uiStore.privacySuspended,
+      ),
+      () =>
+        globalThis.localStorage?.getItem(SESSION_TOKEN_STORAGE_KEY) ||
+        globalThis.sessionStorage?.getItem(SHARE_TOKEN_STORAGE_KEY) ||
+        "",
     ),
   );
 });
