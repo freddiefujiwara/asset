@@ -368,6 +368,19 @@ User-adjustable parameters include:
 
 ---
 
+## 4.7 WebMCP Tools for AI Agents
+
+The app registers read-only [WebMCP](https://developer.chrome.com/docs/ai/webmcp) tools, so an AI agent in the browser can read the data without clicking through the pages. They use the portfolio store (same sign-in or share link, same fetch) and never return the mock data.
+
+- `get_balance_sheet`: total assets, liabilities and net worth, amount and count per category, and the risk-asset total with daily change and profit (`owner`).
+- `list_holdings`: holdings in one category, largest first (`category`, `owner`, `limit`).
+- `get_monthly_cash_flow`: monthly income, fixed, variable and special expenses and net, newest first (`months`).
+- `list_transactions`: cash flow rows, newest first (`month`, `search`, `type`, `include_transfers`, `limit`).
+
+WebMCP is a Chrome origin trial: the tools work only with the Chrome flag on or with an origin-trial token, and other browsers ignore them. Code: `src/webmcp.js` (helper) and `src/webmcpTools.js` (tools).
+
+---
+
 ## 5. Algorithm Details
 
 ## 5.1 Parsing Algorithms

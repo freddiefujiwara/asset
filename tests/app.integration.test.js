@@ -159,4 +159,25 @@ describe("App cross-screen integration", () => {
     expect(wrapper.text()).not.toContain("Googleログインが必要です");
     expect(wrapper.text()).not.toContain("balance-sheet-view");
   });
+  it("registers the WebMCP tools on mount and unregisters them on unmount", async () => {
+    const router = makeRouter("/balance-sheet");
+    await router.isReady();
+    const registerTool = vi.fn();
+    document.modelContext = { registerTool };
+    try {
+      const wrapper = mount(App, { global: { plugins: [router] } });
+      expect(registerTool.mock.calls.map(([tool]) => tool.name)).toEqual([
+        "get_balance_sheet",
+        "list_holdings",
+        "get_monthly_cash_flow",
+        "list_transactions",
+      ]);
+      const { signal } = registerTool.mock.calls[0][1];
+      expect(signal.aborted).toBe(false);
+      wrapper.unmount();
+      expect(signal.aborted).toBe(true);
+    } finally {
+      delete document.modelContext;
+    }
+  });
 });
