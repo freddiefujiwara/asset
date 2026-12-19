@@ -6,6 +6,7 @@ import { useUiStore } from "@/stores/ui";
 import { registerWebMcpTools, withPrivacyGuard, withSessionGuard } from "@/webmcp";
 import { getCurrentSessionKey } from "@/stores/portfolio";
 import { createAssetWebMcpTools } from "@/webmcpTools";
+import { createAssetWebMcpWriteTools } from "@/webmcpWriteTools";
 
 const {
   portfolioStore,
@@ -28,15 +29,16 @@ const {
   logout,
 } = useAppShellViewModel();
 
-// WebMCP: expose read-only tools to AI agents in the browser (no-op
-// where the browser has no modelContext).
+// WebMCP: expose the read tools and the owner-only share-link write
+// tools to AI agents in the browser (no-op where the browser has no
+// modelContext). Both go through the same guards.
 let webMcpController = null;
 onMounted(() => {
   const uiStore = useUiStore();
   webMcpController = registerWebMcpTools(
     withSessionGuard(
       withPrivacyGuard(
-        createAssetWebMcpTools(portfolioStore),
+        [...createAssetWebMcpTools(portfolioStore), ...createAssetWebMcpWriteTools(portfolioStore)],
         () => uiStore.privacyMode && !uiStore.privacySuspended,
       ),
       getCurrentSessionKey,

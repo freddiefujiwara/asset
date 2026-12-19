@@ -25,6 +25,9 @@ export const SHARE_TOKEN_STORAGE_KEY = storageKey("asset-share-token");
 export const SESSION_EXPIRY_STORAGE_KEY = storageKey("asset-session-expiry");
 export const SHARE_EXPIRY_STORAGE_KEY = storageKey("asset-share-expiry");
 const SESSION_EXPIRED_AUTH_ERROR = "AUTH 401: session expired or invalid";
+export const SIGN_IN_CHANGED_ERROR = "sign-in changed or expired during the share link request";
+export const OWNER_ONLY_ERROR =
+  "Only the owner, signed in with Google on this device, can manage share links (not a share-link viewer).";
 
 function readExpiry(storage, key, token) {
   try {
@@ -659,9 +662,38 @@ export const usePortfolioStore = defineStore("portfolio", {
       }
     },
 
-    async issueShare() {
+    // The sign-in a WebMCP write tool starts under: the session epoch
+    // and the session key (see sessionKeyFor).
+    ownerRequestTicket() {
+      return { epoch: this.sessionEpoch, sessionKey: getCurrentSessionKey() };
+    },
+
+    // Right before an owner-only share request made for a WebMCP tool:
+    // the owner session (never a share link) must still be the one
+    // saved on this device, the sign-in the tool started under
+    // (`ticket`, from ownerRequestTicket) and not expired. Throws
+    // otherwise, so nothing is sent. Nothing is awaited between this
+    // check and the request.
+    checkOwnerRequest(ticket) {
+      if (this.expireIfPast()) {
+        throw new Error(SESSION_EXPIRED_AUTH_ERROR);
+      }
+      if (!getSessionToken()) {
+        throw new Error(OWNER_ONLY_ERROR);
+      }
+      if (this.sessionEpoch !== ticket.epoch || getCurrentSessionKey() !== ticket.sessionKey) {
+        throw new Error(SIGN_IN_CHANGED_ERROR);
+      }
+    },
+
+    // `ticket` (WebMCP tools): see checkOwnerRequest.
+    async issueShare({ ticket } = {}) {
+      if (ticket) {
+        this.checkOwnerRequest(ticket);
+      }
       const epoch = this.sessionEpoch;
       const sessionToken = getSessionToken();
+      const sessionKey = sessionKeyFor(sessionToken, "");
       const response = await fetch(buildActionUrl("issue_share", { sessionToken }));
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
@@ -672,17 +704,23 @@ export const usePortfolioStore = defineStore("portfolio", {
         this.endRefusedSignIn(refusal, { sessionToken, epoch });
         throw new Error(refusal);
       }
-      // Signed out, switched or expired while the link was being issued.
-      if (this.sessionEpoch !== epoch || this.expireIfPast()) {
-        throw new Error("sign-in changed or expired while issuing the share link");
+      // Signed out, switched (here or in another tab) or expired while
+      // the link was being issued.
+      if (this.sessionEpoch !== epoch || getCurrentSessionKey() !== sessionKey || this.expireIfPast()) {
+        throw new Error(SIGN_IN_CHANGED_ERROR);
       }
       this.issuedShare = { token: json.share_token, expiresAt: json.expires_at };
       return this.issuedShare;
     },
 
-    async revokeShare() {
+    // `ticket` (WebMCP tools): see checkOwnerRequest.
+    async revokeShare({ ticket } = {}) {
+      if (ticket) {
+        this.checkOwnerRequest(ticket);
+      }
       const epoch = this.sessionEpoch;
       const sessionToken = getSessionToken();
+      const sessionKey = sessionKeyFor(sessionToken, "");
       const response = await fetch(buildActionUrl("revoke_share", { sessionToken }));
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
@@ -692,6 +730,11 @@ export const usePortfolioStore = defineStore("portfolio", {
       if (refusal) {
         this.endRefusedSignIn(refusal, { sessionToken, epoch });
         throw new Error(refusal);
+      }
+      // The card of a sign-in that ended, changed or expired meanwhile
+      // is not touched (ending it already cleared its link).
+      if (this.sessionEpoch !== epoch || getCurrentSessionKey() !== sessionKey || this.expireIfPast()) {
+        throw new Error(SIGN_IN_CHANGED_ERROR);
       }
       this.issuedShare = null;
     },
