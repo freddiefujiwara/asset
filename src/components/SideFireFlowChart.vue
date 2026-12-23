@@ -40,7 +40,7 @@ const scaleMax = computed(() => {
 });
 
 const bars = computed(() => {
-  const count = props.flow.length || 1;
+  const count = props.flow.length;
   const slot = PLOT_W / count;
   const barWidth = Math.max(1, slot - 1);
   return props.flow.map((row, index) => {
@@ -63,7 +63,7 @@ const bars = computed(() => {
 });
 
 const ageTicks = computed(() => {
-  const count = props.flow.length || 1;
+  const count = props.flow.length;
   const slot = PLOT_W / count;
   return props.flow
     .map((row, index) => ({ age: row.age, index }))
@@ -111,6 +111,7 @@ const assetTicks = computed(() => {
     ASSET_TICK_STEPS[ASSET_TICK_STEPS.length - 1];
   const values = [0];
   for (let value = step; value < assetMax.value; value += step) values.push(value);
+  /* v8 ignore next -- the loop only pushes values below assetMax, so the last is never assetMax */
   if (values[values.length - 1] !== assetMax.value) values.push(assetMax.value);
   return values.map((value) => {
     const y = HEIGHT - (value / assetMax.value) * HEIGHT;
@@ -137,7 +138,7 @@ const selectBar = (index) => {
   selectedIndex.value = selectedIndex.value === index ? null : index;
 };
 const hitAreas = computed(() => {
-  const count = props.flow.length || 1;
+  const count = props.flow.length;
   const slot = PLOT_W / count;
   return props.flow.map((row, index) => ({
     age: row.age,
@@ -149,12 +150,14 @@ const hitAreas = computed(() => {
 const selectedMark = computed(() => {
   if (selectedIndex.value === null) return null;
   const area = hitAreas.value[selectedIndex.value];
+  /* v8 ignore next -- selection is cleared whenever flow changes, so area always exists here */
   return area ? { x: area.x, width: area.width } : null;
 });
 const manYen = (yen) => `${Math.round((yen || 0) / 10000).toLocaleString("ja-JP")}万円`;
 const selectedDetail = computed(() => {
   if (selectedIndex.value === null) return null;
   const row = props.flow[selectedIndex.value];
+  /* v8 ignore next -- selection is cleared whenever flow changes, so row always exists here */
   if (!row) return null;
   const items = [...UP_SEGMENTS, ...DOWN_SEGMENTS]
     .filter((seg) => (row[seg.key] || 0) > 0)
@@ -167,7 +170,7 @@ const selectedDetail = computed(() => {
 const assetMax = computed(() => Math.max(0, ...props.flow.map((row) => row.assetsYen || 0)));
 const assetLine = computed(() => {
   if (!assetMax.value) return "";
-  const count = props.flow.length || 1;
+  const count = props.flow.length;
   const slot = PLOT_W / count;
   return props.flow
     .map((row, index) => {

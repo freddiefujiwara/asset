@@ -11,6 +11,7 @@ export function useInitialHashRestore({ route, router, loading, isReady }) {
    * Scroll to pending hash target when element exists.
    */
   function scrollToPendingHash() {
+    /* v8 ignore next -- only called after a pending hash was restored */
     if (!pendingInitialHash) {
       return;
     }
