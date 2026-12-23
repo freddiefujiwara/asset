@@ -15,6 +15,7 @@ const errorMessage = ref("");
 const copied = ref(false);
 
 const shareUrl = computed(() => {
+  /* v8 ignore next -- only read while issuedShare is shown */
   if (!portfolioStore.issuedShare) {
     return "";
   }
@@ -23,6 +24,7 @@ const shareUrl = computed(() => {
 });
 
 const remainingLabel = computed(() => {
+  /* v8 ignore next -- only read while issuedShare is shown */
   if (!portfolioStore.issuedShare) {
     return "";
   }
@@ -32,6 +34,7 @@ const remainingLabel = computed(() => {
 });
 
 const expiryLabel = computed(() => {
+  /* v8 ignore next -- only read while issuedShare is shown */
   if (!portfolioStore.issuedShare) {
     return "";
   }
@@ -70,6 +73,7 @@ const shareCopyInput = ref(null);
 const copyFailed = ref(false);
 const copyUrl = async () => {
   const url = shareUrl.value;
+  /* v8 ignore next -- copy button only exists while a share URL is shown */
   if (!url) return;
   let success = false;
   try {

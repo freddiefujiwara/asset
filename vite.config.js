@@ -19,16 +19,17 @@ export default defineConfig({
       provider: "v8",
       reportsDirectory: "./coverage",
       reporter: ["text", "html"],
-      include: [
-        "src/domain/**/*.js",
-        "src/stores/**/*.js",
-      ],
+      include: ["src/**/*.{js,vue}"],
+      exclude: ["src/**/*.test.js"],
       all: true,
+      // presence 方式 (src 全体を対象) への移行中。目標は全て 100 で、
+      // ここは現時点で到達済みの水準を下回らないための床 (ratchet)。
+      // 残りは主に features/*ViewModel とチャート部品の分岐。
       thresholds: {
-        lines: 100,
-        functions: 100,
-        branches: 100,
-        statements: 100,
+        lines: 98,
+        functions: 97,
+        branches: 93,
+        statements: 97,
       },
     },
   },
